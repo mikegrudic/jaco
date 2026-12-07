@@ -567,6 +567,16 @@ def gizmo_bb_frac(E1, E2, Teff):
     return max(df, 0)
 
 
+A_RAD_EV = 4 * 5.67e-5 / (C_LIGHT * EV)  # 4 sigma/c [eV cm^-3 K^-4], with the dust emission's sigma
+
+
+def gizmo_line_bath(e_ir, T_rad, T_cmb):
+    """get_background_radiation_temperature_for_emission_corrections under RT_INFRARED and RT_ISRF_BACKGROUND (on with
+    SINGLE_STAR_FB_RAD): the temperature of a blackbody with the band's energy e_ir [eV cm^-3], which holds the CMB,
+    within [T_cmb, T_rad], at the radiation constant of the IR band's emission"""
+    return max(T_cmb, min(T_rad, (e_ir / A_RAD_EV) ** 0.25))
+
+
 @pytest.mark.parametrize("over", [{}, {"T_rad": 3e4, FUV: 3e4}, {FUV: 0.0, IR: 0.0}, {"T": 50.0, "T_rad": 20.0},
                                   {"rho": 2.3e-20}, {"rho": 2.3e-18}])
 def test_derived_inputs_are_gizmos(over):
@@ -583,8 +593,7 @@ def test_derived_inputs_are_gizmos(over):
     assert value(DERIVED["G_0_step"], v) == pytest.approx(max(1e-56, min(u_pe / habing, 1e8)), rel=1e-12, abs=1e-56)
     g_lw = min(max(u_pe / habing, 1e-10), 1e10) + u_ir * gizmo_bb_frac(11.2, 500.0, v[S("T_rad")]) / habing
     assert value(DERIVED["G_LW"], v) == pytest.approx(g_lw, rel=1e-9)
-    e_cmb, e_ir = 0.262, u_ir / EV
-    assert value(DERIVED["T_bg"], v) == pytest.approx((e_ir * v[S("T_rad")] + e_cmb * 2.73) / (e_ir + e_cmb), rel=1e-12)
+    assert value(DERIVED["T_bg"], v) == pytest.approx(gizmo_line_bath(u_ir / EV, v[S("T_rad")], 2.73), rel=1e-12)
     tau = gizmo_kappa_ir(v[T], v[T], -1, -1, cell_of(v)) * 0.5 * v[S("rho")] * v[S("Δx")]
     assert value(DERIVED["f_IR_selfabs"], v) == pytest.approx(1 / (1 + tau * tau), rel=1e-9)
     nss = 0.0123 * 10 ** (0.173 * (math.log10(v[T]) - 4))
@@ -593,6 +602,39 @@ def test_derived_inputs_are_gizmos(over):
     heat_rhd = 4.8e-12 * C_LIGHT * 3e-18 * v[n_(EUV)]
     assert value(DERIVED["f_recNUV"], v) == pytest.approx((1 - shield) * heat_rhd / (heat_rhd + 1e-30), rel=1e-9)
     assert value(DERIVED["f_d"], v) == pytest.approx(gizmo_dust_survival(v[S("Td")]), rel=1e-12)
+
+
+def _line_bath(cases):
+    """T_bg for IR bands of colour temperature T_rad and dilution W = u / (a T_rad^4), at n_H = 1e3"""
+    return np.array([value(DERIVED["T_bg"], state(n_Htot=1e3, T_rad=Trad, **{IR: W * A_RAD_EV * Trad**4 / 1e3}))
+                     for Trad, W in cases])
+
+
+def test_line_bath_of_diluted_greybody_is_energy_density_temperature():
+    """A diluted IR field, like that inside a cold cloud, is a bath of W^(1/4) T_rad, not of its colour temperature;
+    the last band holds less energy than the CMB, so the bath is the CMB's"""
+    Tb = _line_bath([(12.0, 1e-2), (20.0, 1e-2), (30.0, 3e-3), (12.0, 1e-3)])
+    expected = np.array([12.0 * 1e-2**0.25, 20.0 * 1e-2**0.25, 30.0 * 3e-3**0.25, 2.73])
+    assert Tb == pytest.approx(expected, rel=1e-9), f"T_bg = {np.round(Tb, 4)}, expected {np.round(expected, 4)}"
+
+
+@pytest.mark.parametrize("Tv", [10.0, 20.0, 100.0])
+def test_line_bath_of_blackbody_is_its_temperature(models, Tv):
+    """The IR band the dust holds at Tv (its emission equal to its absorption, Td = T_rad = Tv) is a bath at Tv to
+    roundoff (here that of the generated code's constants, printed to a relative 1e-12), so that the lines neither
+    heat nor cool gas in equilibrium with it"""
+    rt_model, _, _ = models
+    v = state(n_Htot=1e3, Td=Tv, T_rad=Tv)
+    emission = -value(process(rt_model, "Dust emission into photon_IR").network["dust heat"].rhs, v)
+    absorption = value(process(rt_model, "Dust absorption of photon_IR").network["dust heat"].rhs, v)
+    v = state(n_Htot=1e3, Td=Tv, T_rad=Tv, **{IR: v[x_(IR)] * emission / absorption})
+    assert value(DERIVED["T_bg"], v) == pytest.approx(Tv, rel=1e-10, abs=0)
+
+
+def test_line_bath_derivative_is_finite_at_an_empty_band():
+    """the fourth root of the band's energy has an infinite slope at zero, which the CMB floor must hide"""
+    d = sp.diff(DERIVED["T_bg"], n_(IR))
+    assert value(d, state(**{IR: 0.0})) == 0.0
 
 
 def test_ir_radiation_temperature_output(models):

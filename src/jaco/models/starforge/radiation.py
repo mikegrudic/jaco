@@ -29,6 +29,7 @@ from .dust_opacity import (T_dust, T_rad, rho, Z_dust, ir_dust_opacity, ir_gas_o
 C_LIGHT = 2.9979e10  # GIZMO's C_LIGHT_CGS
 EV = 1.60217733e-12  # GIZMO's ELECTRONVOLT_IN_ERGS: the energy unit of the bands counted in eV
 SIGMA_SB = 5.67e-5  # as GIZMO writes the dust emission
+A_RAD = 4 * SIGMA_SB / (C_LIGHT * EV)  # 4 sigma/c [eV cm^-3 K^-4]: the IR band the dust balance holds at T has a T^4
 U_HABING = 1.6e-3 / C_LIGHT  # Habing energy density [erg cm^-3]: HABING_FLUX_CGS / C_LIGHT_CGS
 
 rsol = sp.Symbol("rsol")  # c_tilde / c
@@ -290,11 +291,15 @@ def G_LW_of_bands():
 
 
 def background_temperature():
-    """get_background_radiation_temperature_for_emission_corrections under RT_INFRARED: the IR band and the CMB,
-    energy-weighted"""
-    e_cmb = 0.262 * (T_CMB / 2.73) ** 4
-    e_ir = band_energy_eV(IR)
-    return (e_ir * T_rad + e_cmb * T_CMB) / (e_ir + e_cmb)
+    """get_background_radiation_temperature_for_emission_corrections under RT_INFRARED and RT_ISRF_BACKGROUND (on with
+    SINGLE_STAR_FB_RAD), where the IR band holds the CMB: the temperature of a blackbody with the band's energy
+    density, within [T_CMB, T_rad]. A diluted field is a cold bath; a thermalized one gives back its colour
+    temperature. The energy is floored at the CMB's before the fourth root, which leaves the value unchanged and keeps
+    the derivative finite at an empty band"""
+    e_floor = A_RAD * T_CMB**4
+    # Builds without RT_ISRF_BACKGROUND: GIZMO adds the CMB's energy density to the band's and this does not, so the
+    # bath is up to 16% low (a factor 2^(-1/4)) where the band's energy equals the CMB's, and right far from it
+    return sp.Max(T_CMB, sp.Min(T_rad, (sp.Max(band_energy_eV(IR), e_floor) / A_RAD) ** sp.Rational(1, 4)))
 
 
 def ir_self_absorption():

@@ -74,9 +74,9 @@
     "jaco_tables.h": "fa75f46b3d66447a0886285a72fd10bb8082e533355346ab9c77807a1488235d",
     "jaco_tables.hdf5": "5d1570183d8e8b38afbd975f9a21b0b24dc0d838244ea41593b60fd96cccfdcb",
     "jaco_util.cc": "c48b87c7528c030f3073a5fa91ce387b4bdbd4a51b0baec5bd519a10eefcf8cd",
-    "microphysics_func_jac.cc": "32536c6a21888728bcdd354683d3a8489f60f9c522468b4b46660134e9518310",
+    "microphysics_func_jac.cc": "e1d477a77349e66f3bb46a1b299bda7b8114c27041a0b9ceac4b8dc60c8bc838",
     "microphysics_func_jac.h": "5867a784a7da89bfc4e2225acc5f2260d7c5768a02f835cc25288f443f457230",
-    "microphysics_outputs.cc": "012e0fde1768d18e0a93c487ab7216cdce8e530434a21f7245b7d60c84cd2d8b"
+    "microphysics_outputs.cc": "1127cf3d66c672d22985219fb8f3f01d40081ffcdae23fb3d26eb66514d04edd"
   },
   "starforge_legacy_RT_EUV": {
     "jaco_eos.cc": "77fd9d0936e3578a05664e9872434b1d9dfddcef556b8dee77f51871cd37dd7e",
