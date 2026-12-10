@@ -70,31 +70,31 @@
   "starforge_legacy": {
     "jaco_eos.cc": "77fd9d0936e3578a05664e9872434b1d9dfddcef556b8dee77f51871cd37dd7e",
     "jaco_interp.h": "4475113932b283fe45672802b7dc55fd9e67d5cf63da01b3284e0845edf2af2f",
-    "jaco_tables.h": "fa75f46b3d66447a0886285a72fd10bb8082e533355346ab9c77807a1488235d",
-    "jaco_tables.hdf5": "5d1570183d8e8b38afbd975f9a21b0b24dc0d838244ea41593b60fd96cccfdcb",
-    "jaco_util.cc": "c48b87c7528c030f3073a5fa91ce387b4bdbd4a51b0baec5bd519a10eefcf8cd",
-    "microphysics_func_jac.cc": "0e1b53de0b19f6b72a804105d3440759dc92018c0a80aa7aeb74ded056f19d72",
-    "microphysics_func_jac.h": "0fae9e0c33fdbb4d0ee3c0708bd9c8bc349e97d78f5c333dc81250873b95ccb0",
+    "jaco_tables.h": "01967ae8434db519ce9a7865dba0149c6116e7e1d024623eec6c79c17e51ddd6",
+    "jaco_tables.hdf5": "3ea8431f4726e2d76eaeff3c2c74e39b99972e249d217f74a26b41810c4239c9",
+    "jaco_util.cc": "3e64ad85ed4719bc5ca5830916cd4a7eca47ad225368d30055d248c9ebf42fbb",
+    "microphysics_func_jac.cc": "10b20591e4d15800325860c189597e104851f522a51bcd8f36cdf98ba1dc5a51",
+    "microphysics_func_jac.h": "43b65f2c17b9d0cd8e90e503af78f2af7a1174e045bcce0813d576e18e4569d9",
     "microphysics_outputs.cc": "889507a802863fd0c6d9696917bffe1688e55441a9b8460544eb38b9cc75ea9d"
   },
   "starforge_legacy_RT": {
     "jaco_eos.cc": "fdef3d5c005a10c0aab2e5a64b61920e7fa49d0ef79cf6268547b23bd72239ef",
     "jaco_interp.h": "df92d67f002be0789937277cbacfb46b15a4129861cb3e287ce6abcd34415792",
-    "jaco_tables.h": "fa75f46b3d66447a0886285a72fd10bb8082e533355346ab9c77807a1488235d",
-    "jaco_tables.hdf5": "5d1570183d8e8b38afbd975f9a21b0b24dc0d838244ea41593b60fd96cccfdcb",
-    "jaco_util.cc": "c48b87c7528c030f3073a5fa91ce387b4bdbd4a51b0baec5bd519a10eefcf8cd",
-    "microphysics_func_jac.cc": "e1d477a77349e66f3bb46a1b299bda7b8114c27041a0b9ceac4b8dc60c8bc838",
-    "microphysics_func_jac.h": "5867a784a7da89bfc4e2225acc5f2260d7c5768a02f835cc25288f443f457230",
-    "microphysics_outputs.cc": "1127cf3d66c672d22985219fb8f3f01d40081ffcdae23fb3d26eb66514d04edd"
+    "jaco_tables.h": "01967ae8434db519ce9a7865dba0149c6116e7e1d024623eec6c79c17e51ddd6",
+    "jaco_tables.hdf5": "3ea8431f4726e2d76eaeff3c2c74e39b99972e249d217f74a26b41810c4239c9",
+    "jaco_util.cc": "3e64ad85ed4719bc5ca5830916cd4a7eca47ad225368d30055d248c9ebf42fbb",
+    "microphysics_func_jac.cc": "00021ed0f12a452728ec7924d56013382760a083d15664e1572953d8f8b5f422",
+    "microphysics_func_jac.h": "92d64a823261550ac4710cd601ffb26468c2f4448ffa0694f7b09f1b83129619",
+    "microphysics_outputs.cc": "73ef92de41b0194f83b74ff281a32b9bc56a26f24b31354c929f55601892b9ae"
   },
   "starforge_legacy_RT_EUV": {
     "jaco_eos.cc": "77fd9d0936e3578a05664e9872434b1d9dfddcef556b8dee77f51871cd37dd7e",
     "jaco_interp.h": "4475113932b283fe45672802b7dc55fd9e67d5cf63da01b3284e0845edf2af2f",
-    "jaco_tables.h": "fa75f46b3d66447a0886285a72fd10bb8082e533355346ab9c77807a1488235d",
-    "jaco_tables.hdf5": "5d1570183d8e8b38afbd975f9a21b0b24dc0d838244ea41593b60fd96cccfdcb",
-    "jaco_util.cc": "c48b87c7528c030f3073a5fa91ce387b4bdbd4a51b0baec5bd519a10eefcf8cd",
-    "microphysics_func_jac.cc": "18caf628bc3569ad06e16a8ffb79a5bc260fe709f1a7a9ba8de048ef6599dc0b",
-    "microphysics_func_jac.h": "c86e5806a0c1b03169d9c2d24bca0422c6cb7711fcf6b1a4466c652999df63a0",
+    "jaco_tables.h": "01967ae8434db519ce9a7865dba0149c6116e7e1d024623eec6c79c17e51ddd6",
+    "jaco_tables.hdf5": "3ea8431f4726e2d76eaeff3c2c74e39b99972e249d217f74a26b41810c4239c9",
+    "jaco_util.cc": "3e64ad85ed4719bc5ca5830916cd4a7eca47ad225368d30055d248c9ebf42fbb",
+    "microphysics_func_jac.cc": "c41e53208bf790e46a0543052a5d5cd25d5f1a361c9991f4a74d007b86c6a672",
+    "microphysics_func_jac.h": "7f1bdb3198a526d6b686d4e6726bcdecd6fdbd3a3a3beb134dd443f3757c4c61",
     "microphysics_outputs.cc": "b56292a1fc02fd0f753c3700d1333ee01156d35a7895ac19bab29d665589d4e8"
   },
   "starforge_noneq": {
