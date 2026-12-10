@@ -23,9 +23,12 @@ gizmo_jaco_dev e5865f97. What separates it from STARFORGE (jaco.models.starforge
 - H2/HD cooling: colliders weighted by the fixed mass fractions X_H, Y_He, HD/H2 = min(0.00126, 4e-5 x_H0 / x_H2)
   (1177-1192).
 
+- Metal lines: GIZMO's tables as GetCoolingRateWSpecies normalizes them, and no nebular term, as GIZMO builds
+  without RT_CHEM_PHOTOION; the RT models add the nebular term and the handover between them
+  (starforge/legacy_metal_nebular.py).
+
 Everything else is shared: KWH ionization balance and its cooling, gas-dust coupling, cosmic-ray heating, photoelectric
-heating, CMB Compton cooling, tabulated metal lines (f_metal), nebular lines (f_neb), the CMB-bath and high-temperature
-truncation factors and the PdV term.
+heating, CMB Compton cooling, the CMB-bath and high-temperature truncation factors and the PdV term.
 """
 
 import sympy as sp
@@ -38,6 +41,7 @@ from ..starforge.metal_electrons import metal_electrons
 from ..starforge.symbols import n_Htot, nH_gizmo_cooling, PARAMETERS
 from ..starforge.dust_balance import with_dust_balance, dust_side_beyond_truncation, N_H_COOL
 from ..starforge.optically_thick import with_optically_thick_cap
+from ..starforge.legacy_metal_nebular import metal_line_cooling as legacy_metal_line_cooling
 
 
 def scaled_densities(factor, exclude=frozenset()):
@@ -59,8 +63,10 @@ def make_model(dust_balance=True, optically_thick=True):
     dust's absorption and emission rather than to the gas-dust exchange, so it needs the dust balance. Without it the
     dust radiates optically thin at any depth and a collapsing core never heats above the dust's emission floor."""
     intermediates, fixed_electrons = metal_electrons(nH_gizmo_cooling)
+    processes = [legacy_metal_line_cooling() if p.name == "Metal line cooling" else p for p in shared_processes()
+                 if p.name != "Nebular forbidden-line cooling"]
     model = Model(
-        shared_processes() + [gizmo_H2_cooling, gizmo_carbon_cooling, GizmoH2Network(), pdv_work],
+        processes + [gizmo_H2_cooling, gizmo_carbon_cooling, GizmoH2Network(), pdv_work],
         solve_vars=SOLVE_VARS,
         time_dependent=TIME_DEPENDENT,
         fixed={"C+": sp.S.Zero, "CO": sp.S.Zero},  # carbon counted as atoms in the EOS and metal-line tables
@@ -68,7 +74,7 @@ def make_model(dust_balance=True, optically_thick=True):
         intermediates=intermediates,
         fixed_electrons=fixed_electrons,
         rules=[GIZMO_CLUMPING, GIZMO_DENSITY],
-        parameters=PARAMETERS + [N_H_COOL],
+        parameters=[p for p in PARAMETERS if p.name != "f_neb"] + [N_H_COOL],
         species=SHARED_SPECIES,
     )
     if not dust_balance:

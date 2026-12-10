@@ -13,6 +13,9 @@ The output stores, per element, the 2-body coefficient
 so that the cooling rate density is k_X * n_e * n_X for arbitrary electron and element abundances.
 x_X,table are the Wiersma+09 (Table 1) solar number abundances that the tables assume.
 
+It also stores GIZMO's raw tables as read (float32): "<name>_raw" (Lambda_X/n_H^2) and "ne_over_nH_raw", for models
+that interpolate and combine them as GIZMO's GetCoolingRateWSpecies does.
+
 Usage:
     python -m jaco.models.starforge.convert_spcool_tables [/path/to/spcool_tables] [-o out.hdf5]
 
@@ -72,6 +75,10 @@ def convert(spcool_dir, output):
             dset = f.create_dataset(name, data=coeff.astype(np.float32), compression="gzip",
                                     compression_opts=9, shuffle=True)
             dset.attrs["x_solar"] = x_solar
+            f.create_dataset(f"{name}_raw", data=tables[:, k].astype(np.float32), compression="gzip",
+                             compression_opts=9, shuffle=True)
+        f.create_dataset("ne_over_nH_raw", data=ne_over_nH.astype(np.float32), compression="gzip",
+                         compression_opts=9, shuffle=True)
 
 
 def main():

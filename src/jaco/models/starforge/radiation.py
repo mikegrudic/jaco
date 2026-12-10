@@ -104,13 +104,19 @@ def photoionization(donation=None):
     return Reaction(equation, C_LIGHT * sigma_HI, eps_HI, clumping=1, row_factors=rows, name=name, bibliography=bib)
 
 
+def ir_tail_photon_density():
+    """Ionizing photons per cm^3 in the IR band's blackbody tail above 13.6 eV at T_rad, counted at
+    max(hnu_EUV, T_rad/2959.81) eV (rt_irband_egydensity_in_band over the photon energy, as CoolingRate counts them)"""
+    return n_(IR) * blackbody_fraction(13.6, 500.0, T_rad) / sp.Max(hnu_EUV, T_rad / 2959.81)
+
+
 def ir_tail_photoionization():
     """Photoionization of H by the IR band's blackbody tail above 13.6 eV at T_rad (cooling.cc 1235-1238 and 859-878,
     rt_irband_egydensity_in_band), photons counted at max(hnu_EUV, T_rad/2959.81) eV; GIZMO's kick does not take them
     from the IR band, so neither does this. Written on atomic H, as photoionization(); the tail matters only where
     T_rad >~ 2e4 K"""
-    n_tail = n_(IR) * blackbody_fraction(13.6, 500.0, T_rad) / sp.Max(hnu_EUV, T_rad / 2959.81)
-    return Reaction("H -> H+ + e-", rate=C_LIGHT * sigma_HI * n_("H") * n_tail, heat_per_reaction=eps_HI, clumping=1,
+    return Reaction("H -> H+ + e-", rate=C_LIGHT * sigma_HI * n_("H") * ir_tail_photon_density(), heat_per_reaction=eps_HI,
+                    clumping=1,
                     name="Photoionization of H by the IR band's tail",
                     bibliography=["GIZMO cooling.cc CoolingRate and find_abundances_and_rates"])
 

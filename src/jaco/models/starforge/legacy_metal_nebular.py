@@ -1,0 +1,125 @@
+"""The tabulated metal-line cooling and the Kim+23 nebular cooling as GIZMO's legacy CoolingRate() combines them, for the
+starforge_legacy models (cooling/cooling.cc at starforge_dev 51736c814, in the STARFORGE configuration:
+GALSF_FB_FIRE_STELLAREVOLUTION 3, COOL_METAL_LINES_BY_SPECIES, and RT_CHEM_PHOTOION for the nebular term).
+
+Tables (GetCoolingRateWSpecies): per element the raw rate Lambda_X / n_H^2 of the Wiersma+09 tables, each table
+interpolated on its own at GIZMO's n_H (clamped to the table's 1e-8..1 cm^-3) and T, scaled by Z_X / (Z_X,sun 0.0127 /
+Z_sun) in mass fractions with GIZMO's solar set, summed, and divided by the table's own n_e/n_H; times n_e n_H, GIZMO's
+taper below 100 K and the CMB-bath factor on net cooling. On at all temperatures where GIZMO loads a UV background
+(J_UV != 0), which the host's f_metal carries.
+
+Nebular term (Kim+23 Eq. 47, inside 2e3 < T < 5e4 K): n_e n_H+ (N + O + Ne + S) / (their solar sum) times the fit.
+
+Handover between the two, by the share of the H ionization owed to the local radiation:
+    local_share = neb_weight(T) rate_local / (rate_local + rate_other)
+with neb_weight the product of the sigmoid tapers over 2e4-3.5e4 K and 4e3-2e3 K, rate_local the HI photoionization
+rate per atom from the solved ionizing band (plus the long-range flux's boost of the UV background), rate_other
+collisional ionization plus the shielded UV background. The nebular term is multiplied by local_share, the tables by
+1 - local_share clamp(x_H+, 0, 1); outside the window the share is 0. All three are expressions of the solved state.
+"""
+
+from importlib.resources import files
+import h5py
+import numpy as np
+import sympy as sp
+from jaco.declarations import Parameter
+from jaco.processes import ThermalTerm
+from jaco.processes.ionization import collisional_ionization_rates
+from jaco.symbols import table_interp_2d, n_, x_
+from jaco.data import SolarAbundances
+from .symbols import T, n_Htot, X_H, MASS_NUMBER, gizmo_abundance_ratio
+from .metal_line_cooling import METAL_SPECIES, ELEMENT_CARRIERS, low_T_taper, cmb_corrected
+
+gamma_12_UVB, gamma_mult_UVB = sp.Symbol("gamma_12_UVB"), sp.Symbol("gamma_mult_UVB")
+LOCAL_SHARE_PARAMETERS = [
+    Parameter("gamma_12_UVB", "", 0.0, "UV background's H photoionization rate / 1e-12 s^-1 (local_gammamultiplier gJH0)"),
+    Parameter("gamma_mult_UVB", "", 1.0, "long-range local flux's boost of the UV background (local_gammamultiplier)"),
+]
+
+MIN_REAL_NUMBER = 1e-56  # GIZMO's
+ZFAC = 0.0127 / SolarAbundances.mass_fraction["Z"]  # GetCoolingRateWSpecies' zfac
+T_NEB_MIN, T_NEB_MAX = 2.0e3, 5.0e4
+NEBULAR_IONS = ("N", "O", "Ne", "S")
+
+
+def _raw_table(dataset, z_index=0):
+    with h5py.File(str(files("jaco.models.starforge").joinpath("spcool_tables.hdf5")), "r") as f:
+        return (f[f"{dataset}_raw"][z_index].astype(np.float64), 10.0 ** f["log_nH"][:], 10.0 ** f["log_T"][:])
+
+
+def _interp(dataset):
+    data, nH_axis, T_axis = _raw_table(dataset)
+    return table_interp_2d(f"{dataset}_raw_z0", data, [nH_axis, T_axis], n_Htot, T, log_axes=[True, True])
+
+
+def element_abundance(element):
+    """Nuclei of an element per H nucleus, over the network species that carry it"""
+    return sum(count * x_(s) for s, count in ELEMENT_CARRIERS.get(element, {element: 1}).items())
+
+
+def table_rate_per_ne_nH():
+    """GetCoolingRateWSpecies: erg cm^3 s^-1 per n_e n_H, at redshift 0 (spcool_0, GIZMO's table without comoving
+    integration)"""
+    total = sum(_interp(ds) * gizmo_abundance_ratio(element_abundance(el), el) / ZFAC for ds, el in METAL_SPECIES)
+    return total / _interp("ne_over_nH")
+
+
+def in_nebular_window(expr):
+    return sp.Piecewise((expr, (T > T_NEB_MIN) & (T < T_NEB_MAX)), (0, True))
+
+
+def neb_weight():
+    """Kim+23 sigmoid taper over 2e4-3.5e4 K times the taper over 4e3-2e3 K"""
+    return 1 / ((1 + sp.exp(sp.Min(10 * (T - 2.75e4) / 1.5e4, 60))) * (1 + sp.exp(sp.Min(10 * (3.0e3 - T) / 2.0e3, 60))))
+
+
+def uvb_shielding():
+    """return_uvb_shieldfac (Rahmati+12 form) at local_gammamultiplier gJH0 = gamma_12_UVB 1e-12 s^-1"""
+    nss = 0.0123 * sp.Piecewise((gamma_12_UVB ** 0.66, gamma_12_UVB > 0), (1, True)) * 10 ** (0.173 * (sp.log(T, 10) - 4))
+    q = n_Htot / nss
+    return 0.98 / (1 + q ** 1.64) ** 2.28 + 0.02 / (1 + q * (1 + 1e-4 * n_Htot ** 4)) ** 0.84
+
+
+def local_share(band_rate):
+    """Share of the H ionization owed to the local radiation, times neb_weight; band_rate is the HI photoionization
+    rate per atom from the solved ionizing band [s^-1]. The background's excess over gJH0 from the long-range flux
+    counts as local."""
+    boost = sp.Max(gamma_mult_UVB, 1)  # GIZMO's floor; also keeps an unset parameter (0) finite
+    gJH0_shielded = 1e-12 * gamma_12_UVB / boost * uvb_shielding()
+    rate_local = band_rate + gJH0_shielded * (boost - 1)
+    rate_other = n_("e-") * collisional_ionization_rates["H"] + gJH0_shielded
+    return in_nebular_window(neb_weight() * rate_local / (rate_local + rate_other + MIN_REAL_NUMBER))
+
+
+def metal_line_cooling(share=0):
+    """Tabulated metal lines, the share handed to the nebular term removed"""
+    weight = 1 - share * sp.Max(0, sp.Min(1, x_("H+")))
+    Lambda = table_rate_per_ne_nH() * n_("e-") * n_Htot * weight * low_T_taper
+    return ThermalTerm(-sp.Symbol("f_metal") * cmb_corrected(Lambda), name="Metal line cooling",
+                       bibliography=["2009MNRAS.393...99W"], clumping=sp.Symbol("C_2"))
+
+
+def nebular_cooling(share):
+    """Kim+23 Eq. 47 nebular forbidden-line cooling of the gas the local radiation ionizes"""
+    T4 = T / 1.0e4
+    lnT4 = sp.log(T4)
+    log10_fit = 0.692 + lnT4 * (-0.586 + lnT4 * (0.816 + lnT4 * (-0.505 + lnT4 * (0.118 + lnT4 * (0.00766 - 0.00508 * lnT4)))))
+    ne_2 = (n_("e-") + 1.0e-20) / 100  # the 1e-20 cm^-3 keeps the derivative finite at n_e = 0
+    coefficient = 3.68e-23 * sp.exp(-sp.Min(3.86 / T4, 100)) / sp.sqrt(T4) * 10 ** log10_fit / (1 + 0.12 * ne_2 ** (0.38 - 0.12 * lnT4))
+    metals = X_H * sum(MASS_NUMBER[e] * element_abundance(e) for e in NEBULAR_IONS) / sum(
+        SolarAbundances.mass_fraction[e] for e in NEBULAR_IONS)
+    return ThermalTerm(-in_nebular_window(n_("e-") * n_("H+") * metals * coefficient) * share,
+                       name="Nebular forbidden-line cooling", bibliography=["2023ApJS..264...10K"],
+                       clumping=sp.Symbol("C_2"))
+
+
+def with_metal_nebular_handover(processes, band_rate):
+    """processes with the metal-line term replaced by the handover pair driven by band_rate"""
+    share = local_share(band_rate)
+    out = []
+    for p in processes:
+        if p.name == "Metal line cooling":
+            out += [metal_line_cooling(share), nebular_cooling(share)]
+        else:
+            out.append(p)
+    return out

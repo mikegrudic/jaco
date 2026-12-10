@@ -40,7 +40,7 @@ def state(Tv=8e3, **over):
          S("f_metal"): 1.0, S("f_neb"): 1.0, S("x_C,tot"): 2.4e-4, S("Td"): 25.0, S("T_rad"): 30.0, S("T_CMB"): 2.73,
          S("rho"): 50 * 2.34e-24, S("Z_metals"): 0.014, S("gamma_eos"): 5.0 / 3.0, S("u_initial"): 3e11,
          S("rsol"): 1e-3, S("sigma_HI"): 3e-18, S("eps_HI"): 4.8e-12, S("hnu_EUV"): 21.0, S("Δx"): 3e18,
-         S("G_LW_bg"): 0.0, S("gamma_12_UVB"): 0.0, S("eps_H0_UVB"): 0.0, dt: 1e11, S("C_2"): 1.0, S("C_3"): 1.0}
+         S("G_LW_bg"): 0.0, S("gamma_12_UVB"): 0.0, S("gamma_mult_UVB"): 1.0, S("eps_H0_UVB"): 0.0, dt: 1e11, S("C_2"): 1.0, S("C_3"): 1.0}
     xs = {"H+": 0.3, "He+": 0.02, "He++": 1e-3, "H_2": 0.1, "e-": 0.33,
           EUV: 1e-3, FUV: 0.02, NUV: 0.01, ONIR: 0.5, IR: 2.0}
     for el, x in (("C", 2.4e-4), ("N", 6.8e-5), ("O", 4.9e-4), ("Ne", 8.5e-5), ("Mg", 3.2e-5), ("Si", 3.2e-5),

@@ -31,7 +31,9 @@ def test_process_sets(models):
     assert LEGACY_ONLY <= names(legacy) and not LEGACY_ONLY & names(sf)
     shared = names(sf) & names(legacy)
     assert {"Gas-dust collisions", "Cosmic ray heating", "Photoelectric Heating", "Metal line cooling",
-            "Nebular forbidden-line cooling", "Inverse Compton cooling (CMB)", "Gas-phase recombination of H+"} <= shared
+            "Inverse Compton cooling (CMB)", "Gas-phase recombination of H+"} <= shared
+    # GIZMO has the nebular term only under RT_CHEM_PHOTOION: the legacy RT models carry it
+    assert "Nebular forbidden-line cooling" in names(sf) and "Nebular forbidden-line cooling" not in names(legacy)
 
 
 def test_legacy_rates_at_gizmo_nHcgs(models):
