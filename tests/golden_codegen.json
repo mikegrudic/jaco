@@ -1,4 +1,13 @@
 {
+  "lancaster26": {
+    "jaco_eos.cc": "076f90abc86b17e8373ccc8132631e5e7b3afe82a4429468eace51295e07af2c",
+    "jaco_interp.h": "36e9230ecfd5ad50be0570ed21e161390170ced61b0bd53cd140b3afe2868408",
+    "jaco_tables.h": "fa122c4ffbb99d80a956eac582eecbf35c1dc832a3d490d4c4917d63507a7de1",
+    "jaco_util.cc": "353c6f9b771dafe4ba8b57a63cd5fa3c14f6ed7c26b800aa1bf7a6de566ca66d",
+    "microphysics_func_jac.cc": "fbb39a2228c127a2e13289ca2d1eaebc998d91e5fe1b7a06df8f7c43b6092acf",
+    "microphysics_func_jac.h": "e472cc25e3eacc1e2e704e88d7c6cefaf6930f3fce9b386e4db5a090579f2ae0",
+    "microphysics_outputs.cc": "889507a802863fd0c6d9696917bffe1688e55441a9b8460544eb38b9cc75ea9d"
+  },
   "nelson": {
     "jaco_eos.cc": "a1ed872ac5e735334fbb7c1b487883840915f8f0a86b18289302c7ed63e8d86d",
     "jaco_interp.h": "36e9230ecfd5ad50be0570ed21e161390170ced61b0bd53cd140b3afe2868408",
