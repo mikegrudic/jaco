@@ -27,12 +27,20 @@ class Parameter:
     default: float, optional
         Value the Python solver assumes when none is given; None if the quantity must be given.
     doc: str
+    constant: bool
+        A constant of the run rather than a property of the cell: the host sets it once from its own configuration
+        (GIZMO: Jaco_<name> in the parameter file), falling back on the default, which it therefore needs.
     """
 
     name: str
     units: str = ""
     default: float = None
     doc: str = ""
+    constant: bool = False
+
+    def __post_init__(self):
+        if self.constant and self.default is None:
+            raise ValueError(f"parameter {self.name}: a constant needs a default")
 
     @property
     def symbol(self):

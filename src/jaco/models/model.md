@@ -171,10 +171,14 @@ becoming a struct field the host zero-fills.
   `floor` (default 1e-20 per H), `ceiling` (1 for material and trace, none for radiation and energy) and `scale` (the
   abundance at which the species starts to matter; absolute tolerances are fractions of it) bound and scale the solver
   where the species is a solve variable.
-- `Parameter(name, units="", default=None, doc="")`: an input, e.g. `Parameter("Gamma_0", "erg s^-1", 1e-26, "heating
-  per H atom")` with `sp.Symbol("Gamma_0")` in a rate. The default is used by `jaco.check` and the Python solver only;
-  the C side has no defaults (section 5). `jaco.check` reports a parameter without a default and fails; give one, or
-  pass `jaco.check(model, params={"name": value})`.
+- `Parameter(name, units="", default=None, doc="", constant=False)`: an input, e.g. `Parameter("Gamma_0", "erg s^-1",
+  1e-26, "heating per H atom")` with `sp.Symbol("Gamma_0")` in a rate. The default is used by `jaco.check` and the
+  Python solver only; the C side has no defaults (section 5). `jaco.check` reports a parameter without a default and
+  fails; give one, or pass `jaco.check(model, params={"name": value})`.
+  `constant=True` marks a constant of the run rather than a property of the cell (`models/lancaster26`: the two
+  phases' temperatures, the cooling time). The generated header lists these with their defaults
+  (`JACO_CONSTANTS_INIT`), and the host sets them once from its own configuration: GIZMO reads `Jaco_<name>` from the
+  parameter file, in the model's units, and falls back on the default.
 - Parameters the model gets without declaring them:
   - core (`CORE_PARAMETERS`): `n_Htot`, `T` (where not solved), `pdv_work`, `y` (He nuclei per H), `Y`, `Z`, `C_2`,
     `C_3`;
@@ -207,6 +211,7 @@ Who supplies what:
 | `A_dust`, `rho` | only for a model that solves `Td` without an IR band | default | 0 |
 | `rsol`, `eps_HI` | only for a model with bands | default | 0 |
 | `T_rad`, `rho`, `Td_initial` | only for a model with an IR band | default | 0 |
+| a `constant=True` parameter | `Jaco_<name>` in the parameter file, else its default | default | default |
 | anything else | **zero** | default | 0 |
 
 So a model with two-body chemistry must either derive `C_2` (as starforge does from `∇v`) or pass `clumping=1`; a

@@ -91,6 +91,14 @@ A simple atomic-H cooling model for wind bubble tests.
 
 .. autofunction:: jaco.models.wind_comparison.cooling.make_model
 
+Lancaster 2026
+^^^^^^^^^^^^^^
+
+The idealized two-phase cooling function of Lancaster et al. 2026 (arXiv:2606.04087)
+for turbulent radiative mixing layers. Its four constants are set by the host at run time.
+
+.. autofunction:: jaco.models.lancaster26.make_model
+
 GIZMO Code Generation
 ----------------------
 

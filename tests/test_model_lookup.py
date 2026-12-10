@@ -7,7 +7,8 @@ from pathlib import Path
 
 import jaco
 
-MODELS = ("starforge", "starforge_legacy", "starforge_legacy_RT", "wind_comparison", "popsicle", "nelson")
+MODELS = ("starforge", "starforge_legacy", "starforge_legacy_RT", "wind_comparison", "popsicle", "nelson",
+          "lancaster26")
 
 
 def run_fresh(code):

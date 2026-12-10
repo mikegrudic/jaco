@@ -1319,6 +1319,14 @@ end
             lines += self._outputs_header(outputs)
             if meta is not None:
                 lines += self._metadata_header(meta)
+            constants = [(p, param_docs[p].default) for p in param_names if p in param_docs and param_docs[p].constant]
+            if constants:
+                lines += ["/* Constants of the run, which the host sets once from its own configuration instead of from the",
+                          "   cell: {name, PARAM_ index, default} */",
+                          f"#define JACO_N_CONSTANTS {len(constants)}",
+                          "#define JACO_CONSTANTS_INIT { \\"]
+                lines += [f'    {{"{p}", PARAM_{p}, {float(v)!r}}}, \\' for p, v in constants]
+                lines += ["}", ""]
 
         if not is_c:
             lines.append("// Convenience overload: accepts SolveVars/Params structs directly")
