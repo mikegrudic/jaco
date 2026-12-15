@@ -18,7 +18,8 @@ collisional ionization plus the shielded UV background. The nebular term is mult
 1 - local_share clamp(x_H+, 0, 1); outside the window the share is 0. All three are expressions of the solved state.
 
 STARFORGE HII-front terms (cooling.cc at starforge_dev 791588fcd), each behind a host switch that carries its build flag:
-- refractories (COOL_TABLE_REFRACTORY_GASFRAC, f_refractory): the Mg, Si, Ca and Fe tables times f_refractory below 1e5 K;
+- refractories (COOL_TABLE_REFRACTORY_GASFRAC, f_refractory): the Mg, Si, Ca and Fe tables times f_refractory below 1e5 K,
+  GIZMO's step blended over ~0.01 dex (refractory_gas_share);
 - front line masking (RT_PHOTOION_FRONT_LINE_MASKING, f_front_mask): at an unresolved front the electrons owed to
   local photoionization of H do not excite the neutral-gas coolants. With s = rate_local / (rate_local + rate_other)
   (no window, no taper) and f_mixed = min(1, 17.7 / tau_cell), tau_cell = sigma_HI n_H Delta_x, the factor
@@ -39,6 +40,7 @@ from jaco.processes.ionization import collisional_ionization_rates
 from jaco.processes.recombination import Recombination, gasphase_recombination_rates, mean_kinetic_energy
 from jaco.symbols import table_interp_2d, n_, x_
 from jaco.data import SolarAbundances
+from jaco.math import logistic
 from .symbols import T, n_Htot, X_H, MASS_NUMBER, gizmo_abundance_ratio, dx
 from .metal_line_cooling import METAL_SPECIES, ELEMENT_CARRIERS, low_T_taper, cmb_corrected
 from .gizmo_lowtemp import carbon_cooling, H2_cooling
@@ -83,11 +85,18 @@ def element_abundance(element):
     return sum(count * x_(s) for s, count in ELEMENT_CARRIERS.get(element, {element: 1}).items())
 
 
+def refractory_gas_share():
+    """COOL_TABLE_REFRACTORY_GASFRAC: the gas-phase share of Mg, Si, Ca and Fe, f_refractory below 1e5 K (grains hold
+    the rest) and 1 above. GIZMO's step is blended over ~0.01 dex, as metal_electrons._switch does, so that the net
+    heating stays continuous: at the step it can change sign without a root, which no solver tier accepts"""
+    return f_refractory + (1 - f_refractory) * logistic(sp.log(T / 1e5) / (0.01 * np.log(10)))
+
+
 def table_rate_per_ne_nH():
     """GetCoolingRateWSpecies: erg cm^3 s^-1 per n_e n_H, at redshift 0 (spcool_0, GIZMO's table without comoving
     integration)"""
-    def depletion(el):  # COOL_TABLE_REFRACTORY_GASFRAC: grains hold the rest below 1e5 K
-        return sp.Piecewise((f_refractory, T < 1e5), (1, True)) if el in REFRACTORIES else 1
+    def depletion(el):
+        return refractory_gas_share() if el in REFRACTORIES else 1
     total = sum(_interp(ds) * gizmo_abundance_ratio(element_abundance(el), el) / ZFAC * depletion(el)
                 for ds, el in METAL_SPECIES)
     return total / _interp("ne_over_nH")

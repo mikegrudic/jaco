@@ -75,7 +75,7 @@ from ..starforge.legacy_metal_nebular import (with_metal_nebular_handover, with_
 
 T_CMB_Z0 = 2.73  # GIZMO's CMB temperature at z = 0, as jaco's starforge symbols write it: 2.73 (1 + z)
 T_bg, f_IR_selfabs, f_recNUV = sp.Symbol("T_bg"), sp.Symbol("f_IR_selfabs"), sp.Symbol("f_recNUV")
-DUST_TEMPERATURE_FLOOR = 2.73  # GIZMO's: max(MinGasTemp, T_CMB) under GALSF; the RT tests run MinGasTemp = 2.73
+DUST_TEMPERATURE_FLOOR = 2.73  # GIZMO's is max(MinGasTemp, T_CMB) under GALSF: equal for MinGasTemp <= 2.73 only
 MAX_DUST_TEMP = 1.0e4  # GIZMO's MAX_DUST_TEMP
 
 BAND_SPECIES = {

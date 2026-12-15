@@ -262,3 +262,16 @@ def test_h2_photoionization_matches_gizmo(models, Tv, nH, xHp, xe, xHep, xHepp, 
     base = float((GizmoH2Network().network["H_2"].rhs / n_Htot).subs(vals))
     assert float(([p for p in models[0].subprocesses if p.name == "GIZMO H2 network"][0].network["H_2"].rhs
                   / n_Htot).subs(vals)) == pytest.approx(base, rel=1e-12)
+
+
+def test_refractory_step_is_gizmos_away_from_1e5K_and_continuous():
+    """refractory_gas_share: f_refractory below 1e5 K and 1 above, as GIZMO, beyond 0.2 dex of the step; continuous
+    across it (a step leaves the net heating without a root wherever it changes sign there)"""
+    from ..legacy_metal_nebular import refractory_gas_share
+    f = sp.lambdify((T_sym, S("f_refractory")), refractory_gas_share(), "numpy")
+    for fr in (0.0, 0.3):
+        for Tv in (5e3, 6e4):
+            assert f(Tv, fr) == pytest.approx(fr, rel=0, abs=1e-9)
+        for Tv in (1.7e5, 1e6):
+            assert f(Tv, fr) == pytest.approx(1.0, rel=1e-9, abs=0)
+        assert abs(f(1e5 * (1 + 1e-9), fr) - f(1e5 * (1 - 1e-9), fr)) < 1e-6
