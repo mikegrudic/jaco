@@ -15,7 +15,8 @@ dust is one of these processes, solved with the gas energy and the chemistry in 
   changes only by the H2 network (h2_per_neutral_h);
 - dust absorption of the photoelectric, NUV and optical bands and of the IR band, the dust's thermal emission into the
   IR band, gas-dust collisions, and gas absorption of the IR band (heating the gas at c_tilde/c, as GIZMO's kick does);
-- the nebular term and its handover with the metal-line tables, driven by the ionizing band and the IR band's tail
+- the nebular term and its handover with the metal-line tables, the front line masking and case-B recombination,
+  driven by the ionizing band and the IR band's tail, and H2 photoionization by the ionizing band
   (starforge/legacy_metal_nebular.py);
 - the cooling radiation GIZMO returns to the bands (CoolingRate 1317-1348): metal and nebular lines, H and He+
   excitation, the recombination share f_recNUV and free-free emission above 1e5 K to the NUV band (to the IR band where
@@ -69,7 +70,8 @@ from ..starforge.dust_opacity import T_dust, dust_survival
 from ..starforge import radiation as rt
 from ..starforge.radiation import EUV, FUV, NUV, ONIR, IR, BANDS
 from ..starforge_legacy import make_model as make_legacy, scaled_densities, GIZMO_CLUMPING
-from ..starforge.legacy_metal_nebular import with_metal_nebular_handover, LOCAL_SHARE_PARAMETERS
+from ..starforge.legacy_metal_nebular import (with_metal_nebular_handover, with_h2_photoionization,
+                                              LOCAL_SHARE_PARAMETERS, HII_FRONT_PARAMETERS)
 
 T_CMB_Z0 = 2.73  # GIZMO's CMB temperature at z = 0, as jaco's starforge symbols write it: 2.73 (1 + z)
 T_bg, f_IR_selfabs, f_recNUV = sp.Symbol("T_bg"), sp.Symbol("f_IR_selfabs"), sp.Symbol("f_recNUV")
@@ -269,6 +271,7 @@ def make_model():
     base = make_legacy(dust_balance=False)
     processes = [rt.gas_dust_collisions() if i == "Gas-dust collisions" else p for i, p in base.processes.items()]
     processes = with_metal_nebular_handover(processes, rt.C_LIGHT * rt.sigma_HI * (n_(EUV) + rt.ir_tail_photon_density()))
+    processes = with_h2_photoionization(processes, rt.C_LIGHT * rt.sigma_HI * n_(EUV))  # the band alone, not the IR tail
     dropped = set(DERIVED) | {"Td"}
     return base.evolve(
         processes + RADIATION_PROCESSES,
@@ -279,7 +282,8 @@ def make_model():
         derived={**base.derived, **DERIVED},
         intermediates=rt.kick_absorption_intermediates() + list(base.intermediates),
         parameters=([p for p in base.parameters if p.name not in dropped] + RT_PARAMETERS + IR_PARAMETERS
-                    + [p for p in LOCAL_SHARE_PARAMETERS if p.name not in {q.name for q in IR_PARAMETERS}]),
+                    + [p for p in LOCAL_SHARE_PARAMETERS if p.name not in {q.name for q in IR_PARAMETERS}]
+                    + HII_FRONT_PARAMETERS),
         species=[*base.species, *BAND_SPECIES.values()],
         variables=[Variable("Td", "dust heat", floor=DUST_TEMPERATURE_FLOOR, ceiling=MAX_DUST_TEMP, units="K",
                             doc="dust temperature: the steady state of the dust's energy balance")],

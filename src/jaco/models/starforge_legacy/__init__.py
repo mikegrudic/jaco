@@ -23,9 +23,9 @@ gizmo_jaco_dev e5865f97. What separates it from STARFORGE (jaco.models.starforge
 - H2/HD cooling: colliders weighted by the fixed mass fractions X_H, Y_He, HD/H2 = min(0.00126, 4e-5 x_H0 / x_H2)
   (1177-1192).
 
-- Metal lines: GIZMO's tables as GetCoolingRateWSpecies normalizes them, and no nebular term, as GIZMO builds
-  without RT_CHEM_PHOTOION; the RT models add the nebular term and the handover between them
-  (starforge/legacy_metal_nebular.py).
+- Metal lines: GIZMO's tables as GetCoolingRateWSpecies normalizes them (Mg, Si, Ca, Fe times f_refractory below
+  1e5 K, COOL_TABLE_REFRACTORY_GASFRAC), and no nebular term, as GIZMO builds without RT_CHEM_PHOTOION; the RT models
+  add the nebular term, the handover between them and the HII-front terms (starforge/legacy_metal_nebular.py).
 
 Everything else is shared: KWH ionization balance and its cooling, gas-dust coupling, cosmic-ray heating, photoelectric
 heating, CMB Compton cooling, the CMB-bath and high-temperature truncation factors and the PdV term.
@@ -41,7 +41,7 @@ from ..starforge.metal_electrons import metal_electrons
 from ..starforge.symbols import n_Htot, nH_gizmo_cooling, PARAMETERS
 from ..starforge.dust_balance import with_dust_balance, dust_side_beyond_truncation, N_H_COOL
 from ..starforge.optically_thick import with_optically_thick_cap
-from ..starforge.legacy_metal_nebular import metal_line_cooling as legacy_metal_line_cooling
+from ..starforge.legacy_metal_nebular import metal_line_cooling as legacy_metal_line_cooling, REFRACTORY_PARAMETER
 
 
 def scaled_densities(factor, exclude=frozenset()):
@@ -74,7 +74,7 @@ def make_model(dust_balance=True, optically_thick=True):
         intermediates=intermediates,
         fixed_electrons=fixed_electrons,
         rules=[GIZMO_CLUMPING, GIZMO_DENSITY],
-        parameters=[p for p in PARAMETERS if p.name != "f_neb"] + [N_H_COOL],
+        parameters=[p for p in PARAMETERS if p.name != "f_neb"] + [N_H_COOL, REFRACTORY_PARAMETER],
         species=SHARED_SPECIES,
     )
     if not dust_balance:
