@@ -1,6 +1,7 @@
 """The dust temperature of the non-RT models against GIZMO's per-iterate estimate (SINGLE_STAR_SINK_DYNAMICS):
 get_equilibrium_dust_temperature_estimate -> rt_eqm_dust_temp -> dust_dEdt (cooling.cc 2335-2380, rt_utilities.cc
-1580-1690, rt_dust_opacity.cc 66-100, eos.cc 284-290 at gizmo_jaco_collapse 1d6267ca), transcribed below.
+1580-1690, rt_dust_opacity.cc 66-100, eos.cc 284-290 at gizmo_jaco_collapse 1d6267ca), transcribed below, with the
+sputtering cut-off gas_dust_heating_coeff has above 3e5 K since starforge_dev 5c9da50c0.
 
 The model's Td is the root of its dust heat row at the gas temperature of the solve. GIZMO's is the root of dust_dEdt at
 each temperature its cooling evaluates; the reference here is that function's exact root (GIZMO's own iteration stops
@@ -45,9 +46,11 @@ def gizmo_kappa_dust(Td, radtransfer=False):
 
 
 def gizmo_dust_dEdt(Td, Tg, nHcgs, rho, Zsol, A, Sigma, radtransfer=False):
-    """dust_dEdt [erg cm^-3 s^-1]: gas_dust_heating_coeff (untruncated, dust-to-metals 1) nHcgs^2 (T - Td) + A
-    - 4 sigma rho kappa Td^4 / (1 + tau^2), tau = Sigma kappa"""
+    """dust_dEdt [erg cm^-3 s^-1]: gas_dust_heating_coeff (dust-to-metals 1, sputtered above 3e5 K) nHcgs^2 (T - Td)
+    + A - 4 sigma rho kappa Td^4 / (1 + tau^2), tau = Sigma kappa"""
     coupling = 1.116e-32 * math.sqrt(Tg) * (1 - 0.8 * math.exp(-75.0 / Tg)) * Zsol * nHcgs**2 * (Tg - Td)
+    if Tg > 3e5:
+        coupling *= math.exp(-min(((Tg - 3e5) / 2e5) ** 2, 40.0))
     kappa = gizmo_kappa_dust(Td, radtransfer) * Zsol
     return coupling + A - 4 * SIGMA * rho * kappa * Td**4 / (1 + (Sigma * kappa) ** 2)
 
@@ -148,7 +151,7 @@ def test_dust_temperature_is_gizmos_per_iterate_estimate(models, name):
 @pytest.mark.parametrize("name,radtransfer", [("starforge_legacy", False), ("starforge_legacy_RT_EUV", True)])
 def test_legacy_dust_balance_is_dust_dEdt(models, name, radtransfer):
     """starforge_legacy's dust heat row is dust_dEdt term for term (away from the smoothed switches), the coupling
-    without CoolingRate's high-temperature truncations; under RADTRANSFER with the emission's albedo factor"""
+    without CoolingRate's 10^4.5 K truncation; under RADTRANSFER with the emission's albedo factor"""
     model = models[name]
     for n, Tg, Sig, A, Z in GRID + [(1e8, 5e4, 1.0, 1e-27, 1.0), (1e6, 4e5, 1.0, 1e-27, 1.0)]:
         row = dust_row(model, values(Tg, n, Z, A * n, Sig))
