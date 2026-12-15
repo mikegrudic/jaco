@@ -14,7 +14,9 @@ dust is one of these processes, solved with the gas energy and the chemistry in 
   or gives to H and H2 in proportion, so that H2 per neutral nucleus (GIZMO's MolecularMassFraction_perNeutralH)
   changes only by the H2 network (h2_per_neutral_h);
 - dust absorption of the photoelectric, NUV and optical bands and of the IR band, the dust's thermal emission into the
-  IR band, gas-dust collisions, and gas absorption of the IR band (heating the gas at c_tilde/c, as GIZMO's kick does);
+  IR band, gas-dust collisions, gas absorption of the IR band (the kick's, which heats the dust), and the IR band's
+  exchange with the gas through the gas opacity, weighted by the self-absorbed part of the gas's emission (the cooling
+  solve's);
 - the nebular term and its handover with the metal-line tables, the front line masking and case-B recombination,
   driven by the ionizing band and the IR band's tail, and H2 photoionization by the ionizing band
   (starforge/legacy_metal_nebular.py);
@@ -49,10 +51,8 @@ Deviations from GIZMO, each forced by doing the coupling in one implicit step:
   second IR species (T_rad = its energy over its number times the mean photon energy's constant), with every IR
   process given a number row at the temperature it emits at.
 
-Reproduced as GIZMO does them, though they do not conserve energy: the gas absorption of the IR band heats the gas at
-c_tilde/c of the physical rate, at most its share of the band's energy per half-step kick and A(T_rad) of it (GIZMO's
-share divides by the dust's IR extinction), and is counted in full in the dust balance as well, though the band gets
-only the dust's share back (radiation.gas_ir_absorption); photoheating takes eps_HI per photoionization while the band
+Reproduced as GIZMO does them, though they do not conserve energy: the gas absorption of the IR band is counted in
+full in the dust balance (radiation.gas_ir_absorption); photoheating takes eps_HI per photoionization while the band
 loses hnu_EUV to the optical band; photoelectric heating and H2 photodissociation do not take from the bands. The
 dust-absorbed energy of the photoelectric, NUV and optical bands reaches the IR band once, as the dust's emission
 (GIZMO's E_abs_tot_toIR).
@@ -243,6 +243,7 @@ RADIATION_PROCESSES = [
     *[rt.dust_band_absorption(b) for b in (FUV, NUV, ONIR)],
     rt.dust_ir_absorption(),
     rt.gas_ir_absorption(),
+    rt.gas_ir_exchange(1 - f_IR_selfabs),
     rt.dust_ir_emission(),
     rt.compton_off_bands(BANDS),
 ]
@@ -262,7 +263,7 @@ def _outputs():
     # the kick's IR update counts the donor bands' dust absorption (E_abs_tot_toIR) with the band's own absorbed
     # energy, re-emitted at T_dust, none of it at T_rad: here both leave the dust balance as its emission
     T_new, sums = rt.ir_radiation_temperature(IR_ABSORBERS, ["Dust emission into photon_IR"],
-                                              sorted(set(NUV_ROUTE) | set(IR_ROUTE)))
+                                              sorted(set(NUV_ROUTE) | set(IR_ROUTE) | {rt.GAS_IR_EXCHANGE}))
     return [
         Output("T_rad_new", T_new, units="K", sums=sums,
                doc="IR radiation temperature after the step, GIZMO's photon-number weighting"),

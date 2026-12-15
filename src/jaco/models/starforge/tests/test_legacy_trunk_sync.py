@@ -1,7 +1,7 @@
 """The legacy models against a transcription of GIZMO's cooling.cc, eos.cc and rt_utilities.cc at starforge_dev
 791588fcd, for the terms that changed there after the models' transcription: the optically-thick cap's area per H
 nucleus, the sputtering cut-off inside the gas-dust coupling coefficient, and the scope of the IR self-absorption
-factor (the H2 network is checked in test_gizmo_H2_network)."""
+factor (the H2 network is checked in test_gizmo_H2_network, the IR exchange in test_legacy_rt)."""
 
 import numpy as np
 import pytest
@@ -11,6 +11,7 @@ from .. import optically_thick as ot
 from ..symbols import T, n_Htot, X_H
 from ..dust_balance import N_H_cool
 from ..dust_opacity import dust_survival
+from .. import radiation as rt
 from ...starforge_legacy import make_model as make_legacy
 from ...starforge_legacy_RT_EUV import make_model as make_euv
 from ...starforge_legacy_RT import make_model as make_rt, SELF_ABSORBED
@@ -81,6 +82,6 @@ def test_self_absorption_scales_only_the_gas_radiation(models):
         h = p.network.get("heat")
         if h is not None and f in sp.sympify(h.rhs).free_symbols:
             scaled.add(p.name)
-    assert scaled == SELF_ABSORBED
+    assert scaled - {rt.GAS_IR_EXCHANGE} == SELF_ABSORBED  # the exchange takes 1 - fcorr as its weight
     assert {"Collisional Ionization of H", "Cosmic ray heating", "Photoelectric Heating", "Inverse Compton cooling (CMB)",
             "Inverse Compton cooling (RT bands)", "Photoionization of H by the ionizing band"}.isdisjoint(scaled)
