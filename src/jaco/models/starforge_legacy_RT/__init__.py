@@ -25,7 +25,7 @@ dust is one of these processes, solved with the gas energy and the chemistry in 
 - the dust temperature Td solves the dust's energy balance (zero heat capacity: absorption + gas-dust heating = emission),
   in place of rt_eqm_dust_temp and rt_ir_lambdadust;
 - G_0, the H2 network's G_LW, the background temperature of the emission corrections T_bg, the IR self-absorption
-  factor of the heating and cooling rates and the recombination share f_recNUV are expressions of the bands, the dust
+  factor of the gas's own radiation and the recombination share f_recNUV are expressions of the bands, the dust
   and the gas. The photoelectric heating and G_LW, rates over the step, see the photoelectric band averaged over it
   (as the dust absorbs it); the closures of the state at the step's end (the C+ fraction, the metals' free electrons)
   see the band there, so that the EOS does not depend on the step.
@@ -39,8 +39,8 @@ Deviations from GIZMO, each forced by doing the coupling in one implicit step:
   dust_band_rate), so those bands end the step at e^(-a Delta_t) of their initial energy, with the exponent capped at
   10 rather than GIZMO's 50, but what is added to them within the step (the NUV cooling return, the optical band's
   donation) is absorbed as if present from its start; the ionizing and IR bands are backward Euler;
-- GIZMO's cooling return is limited by the gas energy change (de_u_touse); the processes give the bands exactly what
-  the gas emits;
+- GIZMO bounds its cooling return by the band floor (-0.99 E) and a runaway cap (10 u m); the processes give the bands
+  exactly what the gas emits;
 - the photon flux is left to the RT kick (whose relaxation with Rad_Kappa is the absorption's damping of it) but for the
   M1 limit; GIZMO's cooling return also scales the flux with the band's energy;
 - the dust opacity table's composition switches are smoothed (jaco.models.starforge.dust_opacity);
@@ -228,8 +228,13 @@ G_0_step = sp.Symbol("G_0_step")
 PHOTOELECTRIC_OVER_STEP = Rule("the photoelectric heating over the step",
                                lambda p: p.transformed(lambda e: e.xreplace({sp.Symbol("G_0"): G_0_step})),
                                only={"Photoelectric Heating"})
-GIZMO_IR_SELF_ABSORPTION = Rule("GIZMO's IR self-absorption of the heating and cooling rates", _heat_scaled(f_IR_selfabs),
-                                exempt={"Gas-dust collisions", "PdV work", "Gas absorption of photon_IR"})
+# The gas's own radiation, which CoolingRate's IR self-absorption factor scales: line and continuum emission, and the
+# line absorption that heats the gas under a warmer bath. Collisional ionization, Compton scattering and the heating by
+# cosmic rays, photoionization and photoelectric absorption keep their full rates.
+SELF_ABSORBED = {"H-e- Line Cooling", "He+-e- Line Cooling", *RECOMBINATION, *FREE_FREE, "Metal line cooling",
+                 "Nebular forbidden-line cooling", "GIZMO H2 + HD cooling", "GIZMO C+, [CI] and CO cooling"}
+GIZMO_IR_SELF_ABSORPTION = Rule("GIZMO's IR self-absorption of the gas's own radiation", _heat_scaled(f_IR_selfabs),
+                                only=SELF_ABSORBED)
 
 RADIATION_PROCESSES = [
     rt.photoionization(donation=ONIR),

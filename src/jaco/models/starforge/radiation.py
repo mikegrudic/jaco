@@ -22,7 +22,7 @@ import numpy as np
 import sympy as sp
 from jaco.processes import Reaction, ThermalTerm, Transfer
 from jaco.symbols import n_, dt
-from .symbols import T, n_Htot, nH_gizmo_cooling, sqrt_T
+from .symbols import T, n_Htot, nH_gizmo_cooling, sqrt_T, dust_sputtering_truncation
 from .dust_opacity import (T_dust, T_rad, rho, Z_dust, ir_dust_opacity, ir_gas_opacity, band_dust_opacity,
                            dust_survival, dust_ir_absorption_fraction)
 
@@ -248,9 +248,10 @@ def dust_ir_emission():
 
 def gas_dust_collisions():
     """Gas-dust heat exchange as GIZMO's dust balance writes it (rt_ir_lambdadust, dust_dE_cooling): the coefficient
-    gas_dust_heating_coeff (eos.cc 255-263) with the surviving dust at T_dust, without CoolingRate's high-temperature
-    truncations, which its RT_INFRARED branch overwrites"""
-    coeff = 1.116e-32 * sqrt_T * (1.0 - 0.8 * sp.exp(-75.0 / T)) * Z_dust * dust_survival(T_dust)
+    gas_dust_heating_coeff (eos.cc) with the surviving dust at T_dust and its sputtering cut-off above 3e5 K, without
+    CoolingRate's 10^4.5 K truncation, which its RT_INFRARED branch overwrites"""
+    coeff = (1.116e-32 * sqrt_T * (1.0 - 0.8 * sp.exp(-75.0 / T)) * Z_dust * dust_survival(T_dust)
+             * dust_sputtering_truncation)
     return ThermalTerm(n_Htot * n_Htot * coeff * (T_dust - T), name="Gas-dust collisions",
                        bibliography=["1979ApJS...41..555H", "GIZMO eos.cc gas_dust_heating_coeff"],
                        clumping=sp.Symbol("C_2"), reservoir="dust heat")

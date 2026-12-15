@@ -12,8 +12,8 @@ gizmo_jaco_dev e5865f97. What separates it from STARFORGE (jaco.models.starforge
   variable, n_crit weights from fixed mass fractions, its own H- estimate, no D channels; no heat of H2 formation or
   dissociation.
 - Optically-thick limit: CoolingRate's slab cap (1438-1483) as starforge carries it, on the dust's radiation and every
-  other radiative term, with the gas-dust exchange exempt; the same deviations from GIZMO (smooth minimum, opacity at
-  the start-of-step temperature) as optically_thick.py lists.
+  other radiative term, with the gas-dust exchange exempt, at GIZMO's mass per H nucleus (STARFORGE: 2.3 m_p); the
+  same deviations from GIZMO (smooth minimum, opacity at the start-of-step temperature) as optically_thick.py lists.
 - Free electrons: find_abundances_and_rates' metal budget (937-948), whose heavy-ion term is its cosmic-ray ionization
   of the neutrals; no explicit cosmic-ray ionization of H.
 - C+, [CI] 609 um and CO cooling: Lambda_Metals_Neutral (1158-1176), [CI] weighted by the C+ fraction, HM79 CO with an
@@ -38,7 +38,7 @@ from ..starforge.starforge import (SOLVE_VARS, TIME_DEPENDENT, GIZMO_FAMILY, DER
 from ..starforge.gizmo_lowtemp import gizmo_carbon_cooling, gizmo_H2_cooling
 from ..starforge.h2_chemistry.gizmo_network import GizmoH2Network
 from ..starforge.metal_electrons import metal_electrons
-from ..starforge.symbols import n_Htot, nH_gizmo_cooling, PARAMETERS
+from ..starforge.symbols import n_Htot, nH_gizmo_cooling, PARAMETERS, GIZMO_HYDROGEN_MASSFRAC
 from ..starforge.dust_balance import with_dust_balance, dust_side_beyond_truncation, N_H_COOL
 from ..starforge.optically_thick import with_optically_thick_cap
 from ..starforge.legacy_metal_nebular import metal_line_cooling as legacy_metal_line_cooling, REFRACTORY_PARAMETER
@@ -82,5 +82,6 @@ def make_model(dust_balance=True, optically_thick=True):
     model = with_dust_balance(model, extra=[dust_side_beyond_truncation()])
     if optically_thick:
         model = with_optically_thick_cap(model, exempt=["Gas-dust collisions",
-                                                        "Gas-dust collisions, dust side beyond the truncation"])
+                                                        "Gas-dust collisions, dust side beyond the truncation"],
+                                         particle_mass=1 / GIZMO_HYDROGEN_MASSFRAC)
     return model

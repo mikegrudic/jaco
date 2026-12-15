@@ -68,11 +68,11 @@ DUST_RADIATION = ("Dust absorption of the background radiation", "Dust thermal e
 
 
 def dust_side_beyond_truncation():
-    """What dust_dEdt's gas-dust term takes beyond CoolingRate's: the dust balance has gas_dust_heating_coeff without
-    the high-temperature truncations the gas side carries (gas_dust_collisions.py), so above ~3e4 K the dust gets more
-    than the gas loses"""
-    coeff = 1.116e-32 * sqrt_T * (1.0 - 0.8 * sp.exp(-75.0 / T)) * Z_dust * f_dust
-    return Transfer(n_Htot**2 * coeff * (1 - lowtemp_truncation * dust_sputtering_truncation) * (T - T_dust),
+    """What dust_dEdt's gas-dust term takes beyond CoolingRate's: the dust balance has gas_dust_heating_coeff, which
+    carries the sputtering cut-off above 3e5 K, without the 10^4.5 K truncation the gas side also carries
+    (gas_dust_collisions.py), so above ~3e4 K the dust gets more than the gas loses"""
+    coeff = 1.116e-32 * sqrt_T * (1.0 - 0.8 * sp.exp(-75.0 / T)) * Z_dust * f_dust * dust_sputtering_truncation
+    return Transfer(n_Htot**2 * coeff * (1 - lowtemp_truncation) * (T - T_dust),
                     {"dust heat": 1}, name="Gas-dust collisions, dust side beyond the truncation",
                     bibliography=["GIZMO dust_dEdt"])
 

@@ -12,14 +12,17 @@ from ..symbols import (T, x_, n_Htot, T_dust, Z_dust, f_dust, G_LW, NH, grad_v, 
 C2, C3, y = sp.Symbol("C_2"), sp.Symbol("C_3"), sp.Symbol("y")
 
 
-def gizmo_dfdt(Tv, nH_cgs, xH0, x_e, nhp, nHe0, nHep, nHepp, fH2, Tdust, f_dustgas, urad_G0, column_neutral, dv_turb_kms,
-               zeta, clump):
-    """d fH2/dt of update_explicit_molecular_fraction (the implicit solve's g[f]) without the D/D+ channels (x 1e-10)"""
+def gizmo_dfdt(Tv, rho_over_mp, xH0, x_e, nhp, nHe0, nHep, nHepp, fH2, Tdust, f_dustgas, urad_G0, column_neutral,
+               dv_turb_kms, zeta, clump, G_EUV=0.0):
+    """d fH2/dt of update_explicit_molecular_fraction (the implicit solve's g[f], starforge_dev 791588fcd) without the
+    D/D+ channels (x 1e-10); column_neutral: x_H0 times the gas mass column [g cm^-2]; G_EUV: H2 photoionization rate
+    per molecule (RT_CHEM_PHOTOION_H2)"""
     EXPmax = 90.0
     log_T, ln_T, sqrt_T = np.log10(Tv), np.log(Tv), np.sqrt(Tv)
     XH, MMF = 0.76, xH0 * fH2  # MolecularMassFraction = xH0 * fH2
-    xH2_guess = XH * min(max(MMF, 0), 1)
-    xH_guess, xHe_guess = max(XH - xH2_guess, 0), nHe0 + nHep + nHepp
+    nH_cgs = XH * rho_over_mp
+    xH2_guess = min(max(MMF, 0), 1)
+    xH_guess, xHe_guess = max(1 - xH2_guess, 0), nHe0 + nHep + nHepp
     logT4 = log_T - 4
     ncr_H, ncr_H2 = 10 ** (3.0 - 0.416 * logT4 - 0.327 * logT4**2), 10 ** (4.845 - 1.3 * logT4 + 1.62 * logT4**2)
     ncr_He = 10 ** (5.0792 * (1 - 1.23e-5 * (Tv - 2000)))
@@ -36,7 +39,7 @@ def gizmo_dfdt(Tv, nH_cgs, xH0, x_e, nhp, nHe0, nHep, nHepp, fH2, Tdust, f_dustg
     b_H2Hep = (3.7e-14*np.exp(min(35./Tv, EXPmax)) + 7.2e-15) * ((nHep+nHepp)*nH_cgs) * clump
     b_H2ext = (b_H2Hp + b_H2e + b_H2He + b_H2Hep) / 2
     b_H2HI /= 2
-    b_H2H2 /= 4
+    b_H2H2 /= 2
     nH0 = xH0 * nH_cgs
     a_Z = 3.e-18*sqrt_T / ((1. + 4.e-2*np.sqrt(Tv+Tdust) + 2.e-3*Tv + 8.e-6*Tv*Tv) * (1. + 1.e4/np.exp(min(EXPmax, 600./Tdust)))) * f_dustgas * nH0 * clump
     lnTeV, R51_n = ln_T - 9.35915, 3.62e-17 / nH_cgs
@@ -54,16 +57,16 @@ def gizmo_dfdt(Tv, nH_cgs, xH0, x_e, nhp, nHe0, nHep, nHepp, fH2, Tdust, f_dustg
     a_GP = k2 * x_Hminus * nH0 * clump
     b_3B = (6.0e-32/np.sqrt(sqrt_T) + 2.0e-31/sqrt_T) * nH0 * nH0 * xH0 * clump**3
     G_LW_half, xi_half = 3.3e-11 * urad_G0 / 2, zeta / 2
-    x00 = column_neutral / (5.e14 * 1.67262178e-24)
+    x00 = XH * column_neutral / (5.e14 * 2 * 1.67262178e-24)
     v_th = 0.111 * sqrt_T
     x01 = x00 / (np.sqrt(1. + 3.*dv_turb_kms**2/v_th**2) * np.sqrt(2.) * v_th)
     w0, x_exp_fac = 0.035, 0.00085
     x_ss_1, x_ss_sqrt = 1. + fH2*x01, np.sqrt(1. + fH2*x00)
     y_ss = (1.-w0)/(x_ss_1*x_ss_1) + w0/x_ss_sqrt*np.exp(-min(EXPmax, x_exp_fac*x_ss_sqrt))
     x_a = b_3B + b_H2HI - b_H2H2
-    x_b = a_GP + a_Z + 2.*b_3B + b_H2HI + b_H2ext + xi_half + y_ss * G_LW_half
+    x_b = a_GP + a_Z + 2.*b_3B + b_H2HI + b_H2ext + xi_half + y_ss * G_LW_half + G_EUV / 2
     x_c = a_GP + a_Z + b_3B
-    return x_c - x_b * fH2 + x_a * fH2**2
+    return 2 * (x_c - x_b * fH2 + x_a * fH2**2)  # integrated over dtime_f = 2 dt
 
 
 # T, n_Htot, x_H+, x_e (all electrons), x_He+, x_He++, fH2 (per neutral H), G_LW, N_H, grad_v (s^-1), dx (cm), C_2
@@ -81,8 +84,7 @@ def test_matches_gizmo(Tv, nH, xHp, xe, xHep, xHepp, fH2, GLW, NHv, gv, dxv, C2v
             G_LW: GLW, NH: NHv, grad_v: gv, dx: dxv, C2: C2v, C3: C2v**3, y: yv, X_H: Xv, T_dust: Td, Z_dust: Zd, f_dust: 1.0,
             ISRF: 1.0, x_("Fe"): 3.4e-5}
     zeta = float(cosmicray_ionization_rate_H.subs(vals))
-    nH_cgs = nH / Xv  # rho / m_p
-    dfdt = gizmo_dfdt(Tv, nH_cgs, xH0, xe, xHp, yv - xHep - xHepp, xHep, xHepp, fH2, Td, Zd, GLW,
+    dfdt = gizmo_dfdt(Tv, nH / Xv, xH0, xe, xHp, yv - xHep - xHepp, xHep, xHepp, fH2, Td, Zd, GLW,
                       xH0 * NHv * 1.67262178e-24, gv * dxv / 1e5, zeta, C2v)
     model = float((GizmoH2Network().network["H_2"].rhs / n_Htot).subs(vals))
     assert model == pytest.approx(0.5 * xH0 * dfdt, rel=1e-6)

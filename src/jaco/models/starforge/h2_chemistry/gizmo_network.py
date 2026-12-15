@@ -1,17 +1,17 @@
 """GIZMO's single-species H2 network (update_explicit_molecular_fraction in cooling.cc), for STARFORGE_LEGACY.
 
 GIZMO evolves f = 2 n_H2 / n_H0, the molecular mass fraction of the neutral H (n_H0 = neutral nuclei, H2 included),
-as df/dt = x_c - x_b f + x_a f^2 with per-molecule rates halved (quartered for H2-H2) for the mass-fraction variable,
-at the density rho/m_p, with critical-density weights from the fixed mass fraction 0.76 and the cell's H2, and its
-own equilibrium H- abundance. Here x_H2 = x_H0 f / 2 at fixed x_H0. The D and D+ dissociation channels, which GIZMO
-scales by 1e-10, are left out. C_2 and C_3 are GIZMO's clumping_factor and its cube, the only clumped terms of the
-legacy model.
+as df/dt = 2 (x_c - x_b f + x_a f^2), from per-molecule rates halved for the mass-fraction variable, at the H-nucleus
+density X rho/m_p with X = 0.76, critical-density weights from abundances per H nucleus, its own equilibrium H-
+abundance, and self-shielding by the column of H2 molecules. Here x_H2 = x_H0 f / 2 at fixed x_H0. The D and D+
+dissociation channels, which GIZMO scales by 1e-10, are left out. C_2 and C_3 are GIZMO's clumping_factor and its
+cube, the only clumped terms of the legacy model.
 """
 
 import sympy as sp
 from jaco.processes import Reaction
-from ..symbols import (T, log_T, x_, n_Htot, T_dust, Z_dust, f_dust, G_LW, cosmicray_ionization_rate_H,
-                       nH_gizmo_molecular, GIZMO_HYDROGEN_MASSFRAC)
+from ..symbols import (T, log_T, x_, n_Htot, T_dust, Z_dust, f_dust, G_LW, NH, cosmicray_ionization_rate_H,
+                       nH_gizmo_cooling, GIZMO_HYDROGEN_MASSFRAC)
 from .photochemistry import f_selfshield_H2
 from .radiative_association import radiative_association
 from .associative_detachment import k2
@@ -20,7 +20,7 @@ from .collisional_detachment import Hminus_collisional_detachment
 
 C2, C3 = sp.Symbol("C_2"), sp.Symbol("C_3")
 ln_T = sp.log(T)
-n = nH_gizmo_molecular  # GIZMO's nH_cgs = rho / m_p
+n = nH_gizmo_cooling  # GIZMO's nH_cgs = X rho / m_p, X = 0.76
 xH0 = 1 - x_("H+")
 x_e = x_("e-")
 x_He0 = sp.Symbol("y") - x_("He+") - x_("He++")
@@ -32,14 +32,14 @@ def _lte_interpolated(f_v0, ln_k_v0, ln_k_lte):
 
 
 def dissociation_rates():
-    """(b_H2HI, b_H2H2, b_H2ext): GIZMO's per-f collisional dissociation rates, halved (quartered for H2-H2)"""
+    """(b_H2HI, b_H2H2, b_H2ext): GIZMO's per-f collisional dissociation rates, halved"""
     logT4 = log_T - 4
     ncr_H = 10 ** (3.0 - 0.416 * logT4 - 0.327 * logT4**2)
     ncr_H2 = 10 ** (4.845 - 1.3 * logT4 + 1.62 * logT4**2)
     # GIZMO's 10^(5.0792 (1 - 1.23e-5 (T - 2000))), with the exponent capped where it would overflow
     inv_ncr_He = sp.exp(sp.Min(-sp.log(10) * 5.0792 * (1 - 1.23e-5 * (T - 2000)), 500))
-    xH2_guess = GIZMO_HYDROGEN_MASSFRAC * 2 * x_("H_2")  # XH * MolecularMassFraction
-    xH_guess = sp.Max(GIZMO_HYDROGEN_MASSFRAC - xH2_guess, 0)
+    xH2_guess = 2 * x_("H_2")  # MolecularMassFraction, per H nucleus as the other abundances
+    xH_guess = sp.Max(1 - xH2_guess, 0)
     n_ncrit = n * (xH_guess / ncr_H + xH2_guess / ncr_H2 + sp.Symbol("y") * inv_ncr_He)
     f_v0 = 1 / (1 + n_ncrit)
 
@@ -58,7 +58,7 @@ def dissociation_rates():
     b_H2He = _lte_interpolated(f_v0, sp.log(10) * (-27.029 + 3.801 * log_T - 29487.0 / T),
                                sp.log(10) * (-2.729 - 1.75 * log_T - 23474.0 / T)) * x_He0 * n * C2
     b_H2Hep = (3.7e-14 * sp.exp(35.0 / T) + 7.2e-15) * (x_("He+") + x_("He++")) * n * C2
-    return b_H2HI / 2, b_H2H2 / 4, (b_H2Hp + b_H2e + b_H2He + b_H2Hep) / 2
+    return b_H2HI / 2, b_H2H2 / 2, (b_H2Hp + b_H2e + b_H2He + b_H2Hep) / 2
 
 
 def x_Hminus():
@@ -86,7 +86,7 @@ SIGMA_H2_OVER_HI = 4.6 / 3.1  # H2 / HI photoionization cross-section ratio (Kim
 
 
 def GizmoH2Network(ionizing_rate=0):
-    """2H -> H_2 at net rate d n_H2/dt = n_Htot x_H0/2 (x_c - x_b f + x_a f^2), f = 2 x_H2 / x_H0, written without
+    """2H -> H_2 at net rate d n_H2/dt = n_Htot x_H0 (x_c - x_b f + x_a f^2), f = 2 x_H2 / x_H0, written without
     dividing by x_H0. Its clumping is GIZMO's, written into the rates. ionizing_rate: H2 photoionization rate per
     molecule by the transported ionizing bands [s^-1] (RT_CHEM_PHOTOION_H2), unshielded and halved like G_LW; it only
     destroys H2 (no heating, no photons taken: the band's absorption counts H2 nuclei as neutral H)"""
@@ -95,9 +95,10 @@ def GizmoH2Network(ionizing_rate=0):
     b_3B = b_3B_over_xH0 * xH0
     G_LW_half, xi_half = 3.3e-11 * G_LW / 2, cosmicray_ionization_rate_H / 2
     x_H2 = x_("H_2")
+    shielding = f_selfshield_H2(h2_column=GIZMO_HYDROGEN_MASSFRAC * x_H2 * NH)  # H2 molecules, x_H2 X N_H
     x_c = a_form + b_3B
-    x_b = a_form + 2 * b_3B + b_H2HI + b_H2ext + xi_half + f_selfshield_H2() * G_LW_half + ionizing_rate / 2
+    x_b = a_form + 2 * b_3B + b_H2HI + b_H2ext + xi_half + shielding * G_LW_half + ionizing_rate / 2
     x_a_over_xH0 = b_3B_over_xH0 + b_H2HI / xH0 - b_H2H2 / xH0  # both carry a factor x_H0, which cancels
-    return Reaction("2H -> H_2", rate=n_Htot * (xH0 / 2 * x_c - x_b * x_H2 + 2 * x_a_over_xH0 * x_H2**2), clumping=1,
+    return Reaction("2H -> H_2", rate=n_Htot * (xH0 * x_c - 2 * x_b * x_H2 + 4 * x_a_over_xH0 * x_H2**2), clumping=1,
                     name="GIZMO H2 network", bibliography=["2008MNRAS.388.1627G", "2007ApJ...666....1G",
                                                            "2013ApJ...773L..25F", "2014ApJ...795...37G"])

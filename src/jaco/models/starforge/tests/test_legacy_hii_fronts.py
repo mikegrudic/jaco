@@ -253,13 +253,12 @@ def test_h2_photoionization_matches_gizmo(models, Tv, nH, xHp, xe, xHep, xHepp, 
             S("y"): yv, X_H: Xv, T_dust: Td, Z_dust: Zd, f_dust: 1.0, ISRF: 1.0, xs_("Fe"): 3.4e-5,
             S("sigma_HI"): SIGMA, n_("photon_EUV"): nphot, S("f_H2_EUV"): 1.0 if on else 0.0}
     zeta = float(cosmicray_ionization_rate_H.subs(vals))
+    G_EUV = (4.6 / 3.1) * SIGMA * C_LIGHT * nphot if on else 0.0
     dfdt = gizmo_dfdt(Tv, nH / Xv, xH0, xe, xHp, yv - xHep - xHepp, xHep, xHepp, fH2, Td, Zd, GLW,
-                      xH0 * NHv * 1.67262178e-24, gv * dxv / 1e5, zeta, C2v)
-    if on:
-        dfdt -= (4.6 / 3.1) * SIGMA * C_LIGHT * nphot * 0.5 * fH2
+                      xH0 * NHv * 1.67262178e-24, gv * dxv / 1e5, zeta, C2v, G_EUV)
     for model in models[1:]:
         p = [p for p in model.subprocesses if p.name == "GIZMO H2 network"][0]
-        assert float((p.network["H_2"].rhs / n_Htot).subs(vals)) == pytest.approx(0.5 * xH0 * dfdt, rel=1e-6)
+        assert float((p.network["H_2"].rhs / n_Htot).subs(vals)) == pytest.approx(0.5 * xH0 * dfdt, rel=1e-6, abs=0)
     base = float((GizmoH2Network().network["H_2"].rhs / n_Htot).subs(vals))
     assert float(([p for p in models[0].subprocesses if p.name == "GIZMO H2 network"][0].network["H_2"].rhs
                   / n_Htot).subs(vals)) == pytest.approx(base, rel=1e-12)

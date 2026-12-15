@@ -87,12 +87,16 @@ def gizmo_terms(tables, T, nH, ne, nHp, nphot, gJH0, lgm, Z, f_metal=1):
     return metal * nH ** 2, neb * nH ** 2
 
 
+# The terms below are 51736c814's, which 791588fcd keeps with its HII-front build flags off (test_legacy_hii_fronts)
+HII_FRONT_TERMS_OFF = {S("f_refractory"): 1.0, S("f_front_mask"): 0.0, S("f_caseB"): 0.0, S("f_H2_EUV"): 0.0}
+
+
 def jaco_terms(model, T, nH, ne, nHp, nphot, gJH0, lgm, Z, f_metal=1):
     X = 1 - Z[0] - Z[1]
     nHt = nH * X / 0.76  # the model's nHcgs = 0.76 n_Htot / X is nH
     v = {S("T"): T, n_("Htot"): nHt, S("X"): X, S("z"): 0.0, S("C_2"): 1.0, S("f_metal"): f_metal, S("f_thick"): 1.0,
          S("gamma_12_UVB"): lgm * gJH0 / 1e-12, S("gamma_mult_UVB"): lgm, S("sigma_HI"): SIGMA,
-         n_("photon_EUV"): nphot}
+         n_("photon_EUV"): nphot, S("Δx"): 3e18, **HII_FRONT_TERMS_OFF}
     xs = {"e-": ne, "H+": nHp, "C+": 0.0, "CO": 0.0, **{el: Z[2 + k] / (A[el] * X) for k, el in enumerate(ELEMENTS)}}
     for s, val in xs.items():
         v[x_(s)], v[n_(s)] = val, val * nHt

@@ -4,8 +4,9 @@ from ..symbols import sp, G_LW, T, grad_v, dx, NH, x_, G_0
 from jaco.processes import Reaction
 
 
-def f_selfshield_H2(prescription="Gnedin & Draine 2014"):
-    """Self-shielding prescription as implemented in GIZMO"""
+def f_selfshield_H2(prescription="Gnedin & Draine 2014", h2_column=None):
+    """Self-shielding prescription as implemented in GIZMO; h2_column: the H2 column the Gnedin & Draine form takes
+    [cm^-2], by default 2 x_H2 N_H (GIZMO's f_H2 times the neutral nucleon column)"""
     v_thermal_rms = 1.11e4 * sp.sqrt(T)  # sqrt(3*k_B*T / (2*m_H)) in cm/s
     match prescription:
         case "Gnedin & Draine 2014":
@@ -14,7 +15,7 @@ def f_selfshield_H2(prescription="Gnedin & Draine 2014"):
             dv_turb = grad_v * dx  # grad_v in s^-1, dx in cm -> dv_turb in cm/s
             # GIZMO's f_H2 * x00, with f_H2 = 2 n_H2 / n_H,neutral and x00 = neutral column / Sigma_0. The neutral
             # fraction cancels, leaving the H2 column; written this way it stays finite (and -> 0) as x_H+ -> 1.
-            fH2_x00 = 2 * x_("H_2") * NH / surface_density_H2_0
+            fH2_x00 = (2 * x_("H_2") * NH if h2_column is None else h2_column) / surface_density_H2_0
             # Doppler parameter in km/s (the b_5 of Draine & Bertoldi 1996), as in GIZMO
             b5 = sp.sqrt(1.0 + 3.0 * dv_turb * dv_turb / (v_thermal_rms * v_thermal_rms)) * sp.sqrt(2.0) * v_thermal_rms / 1e5
             fH2_x01 = fH2_x00 / b5
