@@ -25,7 +25,7 @@ from .symbols import Z_dust, f_dust, n_Htot, sqrt_T, T, lowtemp_truncation, dust
 SIGMA_SB = 5.67e-5  # as GIZMO writes the dust emission
 PROTONMASS = 1.67262178e-24  # GIZMO's PROTONMASS_CGS, with which the host converts Sigma to N_H_cool
 SUBLIMATION_T, SUBLIMATION_HALF_WIDTH = 1500.0, 5.0  # dust_planck_mean_opacity's last zone boundary [K]
-DUST_TEMPERATURE_FLOOR = 2.73  # rt_eqm_dust_temp's: the CMB at z = 0
+DUST_TEMPERATURE_FLOOR = 2.73  # GIZMO's (rt_eqm_dust_temp, get_min_allowed_dustIRrad_temperature): the CMB at z = 0
 MAX_DUST_TEMP = 1.0e4  # GIZMO's
 
 A_dust = sp.Symbol("A_dust")
