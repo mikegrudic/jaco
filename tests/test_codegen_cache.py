@@ -113,3 +113,35 @@ def test_install(tmp_path):
     assert cache.install(src, out) == ["b.h"]
     assert (out / "a.cc").stat().st_mtime_ns == 1 and (out / "b.h").read_text() == "new\n"
     assert not (out / "jaco_tables.hdf5").exists()
+
+
+def test_cli_in_process(tmp_path, monkeypatch, capsys):
+    from jaco.codegen.gizmo.gizmo import main
+
+    monkeypatch.setenv("JACO_CACHE_DIR", str(tmp_path / "cache"))
+    monkeypatch.delenv("JACO_CODEGEN_CACHE", raising=False)
+    out = tmp_path / "out"
+    argv = ["toy", "--language", "c", "--ext", ".cc", "--output-dir", str(out)]
+    main(argv)
+    first = capsys.readouterr().out
+    files = {p.name: p.read_bytes() for p in out.iterdir()}
+    main(argv)
+    second = capsys.readouterr().out
+    assert "output reused" not in first and "output reused" in second
+    assert second.startswith(first)  # the generator's messages are replayed
+    assert {p.name: p.read_bytes() for p in out.iterdir()} == files
+
+
+def test_store_evicts_and_tolerates_races(tmp_path, monkeypatch):
+    monkeypatch.setenv("JACO_CACHE_DIR", str(tmp_path / "cache"))
+    monkeypatch.setattr(cache, "MAX_ENTRIES", 1)
+    src = tmp_path / "src"
+    src.mkdir()
+    (src / "a.cc").write_text("a\n")
+    cache.store("k1", src, "m1")
+    cache.store("k1", src, "other")  # already stored: kept as it was
+    assert (cache.lookup("k1") / cache.MESSAGES).read_text() == "m1"
+    os.utime(cache.cache_dir() / "k1", (1, 1))
+    cache.store("k2", src, "m2")  # evicts the least recently used
+    assert cache.lookup("k1") is None and cache.lookup("k2") is not None
+    assert [p.name for p in cache.cache_dir().iterdir()] == ["k2"]
