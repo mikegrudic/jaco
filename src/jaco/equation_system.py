@@ -5,12 +5,7 @@ from .species_strings import species_mass, species_charge, species_counts, total
 from .symbols import d_dt, dt, n_, x_, t, BDF, n_Htot, sanitize_symbols, sanitize_name
 from .eos import EOS
 from .data.atoms import atoms
-from jax import numpy as jnp
-
-# import jax
 from importlib.metadata import version
-
-# jax.config.update("jax_enable_x64", True)
 import numpy as np
 from .numerics import newton_rootsolve
 from .numerics.interp import has_interpolants, jax_lambdify
@@ -494,6 +489,7 @@ class EquationSystem(dict):
             Dict of species and their equilibrium abundances relative to H or raw number densities (depending on
             value of normalize_to_H)
         """
+        from jax import numpy as jnp  # imported here: jax takes a second to import
 
         def printv(*a, **k):
             """Print only if locally verbose=True"""
