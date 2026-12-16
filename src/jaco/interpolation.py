@@ -79,9 +79,17 @@ class Table(Str):
 
 def tables_in(exprs):
     """name -> table info of every Table in exprs, in creation order; different tables of one name raise"""
-    found = set()
-    for e in exprs:
-        found |= sp.sympify(e).atoms(Table)
+    found, seen = set(), set()
+    stack = [sp.sympify(e) for e in exprs]
+    while stack:  # the atoms(Table) of every expression, visiting each distinct subexpression once
+        e = stack.pop()
+        if isinstance(e, sp.MatrixBase):
+            stack.extend(e)
+        elif e not in seen:
+            seen.add(e)
+            if isinstance(e, Table):
+                found.add(e)
+            stack.extend(e.args)
     tables = {}
     for t in sorted(found, key=lambda t: t.serial):
         if t.name in tables:

@@ -32,18 +32,20 @@ def main(argv=None):
     if not hasattr(model_mod, "make_model"):
         sys.exit(f"jaco.models.{args.model} has no make_model()")
     from . import generate_funcjac_code
+    from .._sympy_speedups import sympy_speedups
 
-    generate_funcjac_code(
-        model_mod.make_model(),
-        solve_vars=_split(args.solve_vars),
-        time_dependent=_split(args.time_dependent),
-        language=args.language,
-        source_ext=args.ext,
-        output_dir=args.output_dir,
-        jac_mode=args.jac_mode,
-        model_name=args.model,
-        model_family=getattr(model_mod, "GIZMO_FAMILY", args.model),
-    )
+    with sympy_speedups():
+        generate_funcjac_code(
+            model_mod.make_model(),
+            solve_vars=_split(args.solve_vars),
+            time_dependent=_split(args.time_dependent),
+            language=args.language,
+            source_ext=args.ext,
+            output_dir=args.output_dir,
+            jac_mode=args.jac_mode,
+            model_name=args.model,
+            model_family=getattr(model_mod, "GIZMO_FAMILY", args.model),
+        )
 
 
 if __name__ == "__main__":
