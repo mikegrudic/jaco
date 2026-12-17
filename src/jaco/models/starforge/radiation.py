@@ -309,6 +309,14 @@ def ir_self_absorption():
     return 1 / (1 + tau**2)
 
 
+def ir_exchange_weight():
+    """The self-absorbed part of the gas's emission, 1 - ir_self_absorption() = tau^2 / (1 + tau^2), the weight of
+    gas_ir_exchange. Written as the ratio: 1 - 1/(1 + tau^2) is exactly 0 in double precision below tau ~ 1e-8 and
+    round-off above it, which leaves the rate inconsistent with its symbolic derivatives"""
+    tau = ir_gas_opacity(T, T) * rho * sp.Symbol("Δx") / 2
+    return tau**2 / (1 + tau**2)
+
+
 def uvb_shielding(nH, gamma_12):
     """return_uvb_shieldfac (Rahmati et al. 2012 form, cooling.cc 2571-2586)"""
     log_T = sp.log(T, 10)

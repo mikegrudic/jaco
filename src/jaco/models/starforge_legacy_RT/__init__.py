@@ -243,7 +243,7 @@ RADIATION_PROCESSES = [
     *[rt.dust_band_absorption(b) for b in (FUV, NUV, ONIR)],
     rt.dust_ir_absorption(),
     rt.gas_ir_absorption(),
-    rt.gas_ir_exchange(1 - f_IR_selfabs),
+    rt.gas_ir_exchange(rt.ir_exchange_weight()),
     rt.dust_ir_emission(),
     rt.compton_off_bands(BANDS),
 ]
