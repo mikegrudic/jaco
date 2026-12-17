@@ -23,6 +23,8 @@ from importlib.resources import files
 import numpy as np
 import sympy as sp
 
+from .._sympy_speedups import sympy_speedups
+
 TABLE_FILE = "jaco_tables.hdf5"
 
 
@@ -243,10 +245,11 @@ def generate_funcjac_code(
     if sp.Symbol("pdv_work") not in system.heat.free_symbols:
         raise ValueError("model has no pdv_work term; add ThermalProcess(sp.Symbol('pdv_work')) to it")
 
-    result = system.network.generate_code(
-        solve_vars, time_dependent, language=language, jac=True, do_cse=cse,
-        minimal=False, func_name=func_name, jac_mode=jac_mode,
-    )
+    with sympy_speedups():
+        result = system.network.generate_code(
+            solve_vars, time_dependent, language=language, jac=True, do_cse=cse,
+            minimal=False, func_name=func_name, jac_mode=jac_mode,
+        )
     code = result["code"]
     if result.get("discarded"):
         print("jaco codegen: discarded equations: "

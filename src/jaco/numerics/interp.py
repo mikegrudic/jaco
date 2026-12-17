@@ -5,7 +5,6 @@ symbolic nodes as calls to them; jax_lambdify is sympy's lambdify for JAX with t
 
 import itertools
 
-import jax.numpy as jnp
 import numpy as np
 import sympy as sp
 from sympy.printing.numpy import JaxPrinter
@@ -137,6 +136,8 @@ class _JaxPrinter(InterpolantPrinter, JaxPrinter):
 def jax_lambdify(args, expr, **kwargs):
     """sympy.lambdify(args, expr, modules="jax") that also evaluates jaco's interpolants and tables. They are
     differentiable: jax.jacfwd of a table lookup is the derivative jaco_table.h returns."""
+    import jax.numpy as jnp  # imported here: jax takes a second to import
+
     flat = [e for e in sp.flatten([expr]) if isinstance(e, sp.Basic)]
     printer = _JaxPrinter({"fully_qualified_modules": False, "inline": True, "allow_unknown_functions": True,
                            "user_functions": {}})  # lambdify's own settings for its default printer

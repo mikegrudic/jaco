@@ -1,4 +1,4 @@
-import jax, jax.numpy as jnp
+__all__ = ["newton_rootsolve"]
 
 
 def newton_rootsolve(
@@ -44,6 +44,9 @@ def newton_rootsolve(
     X: array_like
         Shape (N,n) array of solutions
     """
+    import jax  # imported here: jax takes a second to import, and code generation does not need it
+    import jax.numpy as jnp
+
     BIG, SMALL = 1e37, 1e-37
 
     guesses = jnp.array(guesses)

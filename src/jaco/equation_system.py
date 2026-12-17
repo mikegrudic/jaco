@@ -5,12 +5,7 @@ from .species_strings import species_mass, species_charge, species_counts, total
 from .symbols import d_dt, dt, n_, x_, t, BDF, n_Htot, sanitize_symbols, sanitize_name
 from .eos import EOS
 from .data.atoms import atoms
-from jax import numpy as jnp
-
-# import jax
 from importlib.metadata import version
-
-# jax.config.update("jax_enable_x64", True)
 import numpy as np
 from .numerics import newton_rootsolve
 from .numerics.interp import has_interpolants, jax_lambdify
@@ -494,6 +489,7 @@ class EquationSystem(dict):
             Dict of species and their equilibrium abundances relative to H or raw number densities (depending on
             value of normalize_to_H)
         """
+        from jax import numpy as jnp  # imported here: jax takes a second to import
 
         def printv(*a, **k):
             """Print only if locally verbose=True"""
@@ -726,9 +722,10 @@ class EquationSystem(dict):
             prelude = []
             for k, (w, W) in enumerate(self._intermediates):
                 prelude.append((w, W))
+                W_syms = W.free_symbols
+                dW = [(wj, sp.diff(W, wj)) for wj, _ in self._intermediates[:k] if wj in W_syms]
                 for j, s2 in enumerate(rhs):
-                    d = sp.diff(W, s2) + sum(sp.diff(W, wj) * D[(wj, s2)] for wj, _ in self._intermediates[:k]
-                                             if wj in W.free_symbols)
+                    d = sp.diff(W, s2) + sum(dWj * D[(wj, s2)] for wj, dWj in dW)
                     if d == 0:
                         D[(w, s2)] = sp.S.Zero
                     else:
@@ -737,9 +734,9 @@ class EquationSystem(dict):
             self._intermediate_prelude = prelude
             jac = {}
             for s, expr in rhs.items():
-                jac[s] = {s2: sp.diff(expr, s2) + sum(sp.diff(expr, w) * D[(w, s2)] for w, _ in self._intermediates
-                                                      if w in expr.free_symbols)
-                          for s2 in rhs}
+                expr_syms = expr.free_symbols
+                dexpr = [(w, sp.diff(expr, w)) for w, _ in self._intermediates if w in expr_syms]
+                jac[s] = {s2: sp.diff(expr, s2) + sum(de * D[(w, s2)] for w, de in dexpr) for s2 in rhs}
 
             if return_dict:
                 return rhs, jac

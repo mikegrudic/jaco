@@ -96,7 +96,31 @@ def sanitize_symbols(expr):
     if hasattr(expr, "__iter__"):  # if iterable call recursively until we get down to actual expressions
         return [sanitize_symbols(e) for e in expr]
     renames = {s: sp.Symbol(sanitize_name(str(s))) for s in expr.free_symbols if sanitize_name(str(s)) != str(s)}
-    return expr.xreplace(renames) if renames else expr
+    return xreplace_dag(expr, renames) if renames else expr
+
+
+def xreplace_dag(expr, rule, memo=None):
+    """expr.xreplace(rule), visiting each distinct subexpression once (sympy's walks the expression as a tree)"""
+    memo = {} if memo is None else memo
+    if isinstance(expr, sp.MatrixBase):
+        return expr.applyfunc(lambda e: xreplace_dag(e, rule, memo))
+    if not rule:
+        return expr
+    stack = [(expr, False)]
+    while stack:
+        n, expanded = stack.pop()
+        if n in memo:
+            continue
+        if n in rule:
+            memo[n] = (rule[n], True)
+        elif not expanded:
+            stack.append((n, True))
+            stack.extend((a, False) for a in n.args if isinstance(a, sp.Basic) and a not in memo)
+        else:  # as Basic._xreplace: rebuild only if something below was replaced
+            args = [memo[a] if isinstance(a, sp.Basic) else (a, False) for a in n.args]
+            changed = any(c for _, c in args)
+            memo[n] = (n.func(*[a for a, _ in args]), True) if changed else (n, False)
+    return memo[expr][0]
 
 
 def piecewise_linear(X, Y, x, extrapolate=False, name=None):
