@@ -14,7 +14,12 @@ dust is one of these processes, solved with the gas energy and the chemistry in 
   or gives to H and H2 in proportion, so that H2 per neutral nucleus (GIZMO's MolecularMassFraction_perNeutralH)
   changes only by the H2 network (h2_per_neutral_h);
 - dust absorption of the photoelectric, NUV and optical bands and of the IR band, the dust's thermal emission into the
-  IR band, gas-dust collisions, and gas absorption of the IR band (heating the gas at c_tilde/c, as GIZMO's kick does);
+  IR band, gas-dust collisions, gas absorption of the IR band (the kick's, which heats the dust), and the IR band's
+  exchange with the gas through the gas opacity, weighted by the self-absorbed part of the gas's emission (the cooling
+  solve's);
+- the nebular term and its handover with the metal-line tables, the front line masking and case-B recombination,
+  driven by the ionizing band and the IR band's tail, and H2 photoionization by the ionizing band
+  (starforge/legacy_metal_nebular.py);
 - the cooling radiation GIZMO returns to the bands (CoolingRate 1317-1348): metal and nebular lines, H and He+
   excitation, the recombination share f_recNUV and free-free emission above 1e5 K to the NUV band (to the IR band where
   T_rad > 1e4 K); molecular, fine-structure and atomic carbon lines, Compton and free-free emission below 1e5 K to the
@@ -22,7 +27,7 @@ dust is one of these processes, solved with the gas energy and the chemistry in 
 - the dust temperature Td solves the dust's energy balance (zero heat capacity: absorption + gas-dust heating = emission),
   in place of rt_eqm_dust_temp and rt_ir_lambdadust;
 - G_0, the H2 network's G_LW, the background temperature of the emission corrections T_bg, the IR self-absorption
-  factor of the heating and cooling rates and the recombination share f_recNUV are expressions of the bands, the dust
+  factor of the gas's own radiation and the recombination share f_recNUV are expressions of the bands, the dust
   and the gas. The photoelectric heating and G_LW, rates over the step, see the photoelectric band averaged over it
   (as the dust absorbs it); the closures of the state at the step's end (the C+ fraction, the metals' free electrons)
   see the band there, so that the EOS does not depend on the step.
@@ -36,8 +41,8 @@ Deviations from GIZMO, each forced by doing the coupling in one implicit step:
   dust_band_rate), so those bands end the step at e^(-a Delta_t) of their initial energy, with the exponent capped at
   10 rather than GIZMO's 50, but what is added to them within the step (the NUV cooling return, the optical band's
   donation) is absorbed as if present from its start; the ionizing and IR bands are backward Euler;
-- GIZMO's cooling return is limited by the gas energy change (de_u_touse); the processes give the bands exactly what
-  the gas emits;
+- GIZMO bounds its cooling return by the band floor (-0.99 E) and a runaway cap (10 u m); the processes give the bands
+  exactly what the gas emits;
 - the photon flux is left to the RT kick (whose relaxation with Rad_Kappa is the absorption's damping of it) but for the
   M1 limit; GIZMO's cooling return also scales the flux with the band's energy;
 - the dust opacity table's composition switches are smoothed (jaco.models.starforge.dust_opacity);
@@ -46,10 +51,8 @@ Deviations from GIZMO, each forced by doing the coupling in one implicit step:
   second IR species (T_rad = its energy over its number times the mean photon energy's constant), with every IR
   process given a number row at the temperature it emits at.
 
-Reproduced as GIZMO does them, though they do not conserve energy: the gas absorption of the IR band heats the gas at
-c_tilde/c of the physical rate, at most its share of the band's energy per half-step kick and A(T_rad) of it (GIZMO's
-share divides by the dust's IR extinction), and is counted in full in the dust balance as well, though the band gets
-only the dust's share back (radiation.gas_ir_absorption); photoheating takes eps_HI per photoionization while the band
+Reproduced as GIZMO does them, though they do not conserve energy: the gas absorption of the IR band is counted in
+full in the dust balance (radiation.gas_ir_absorption); photoheating takes eps_HI per photoionization while the band
 loses hnu_EUV to the optical band; photoelectric heating and H2 photodissociation do not take from the bands. The
 dust-absorbed energy of the photoelectric, NUV and optical bands reaches the IR band once, as the dust's emission
 (GIZMO's E_abs_tot_toIR).
@@ -67,10 +70,12 @@ from ..starforge.dust_opacity import T_dust, dust_survival
 from ..starforge import radiation as rt
 from ..starforge.radiation import EUV, FUV, NUV, ONIR, IR, BANDS
 from ..starforge_legacy import make_model as make_legacy, scaled_densities, GIZMO_CLUMPING
+from ..starforge.legacy_metal_nebular import (with_metal_nebular_handover, with_h2_photoionization,
+                                              LOCAL_SHARE_PARAMETERS, HII_FRONT_PARAMETERS)
 
 T_CMB_Z0 = 2.73  # GIZMO's CMB temperature at z = 0, as jaco's starforge symbols write it: 2.73 (1 + z)
 T_bg, f_IR_selfabs, f_recNUV = sp.Symbol("T_bg"), sp.Symbol("f_IR_selfabs"), sp.Symbol("f_recNUV")
-DUST_TEMPERATURE_FLOOR = 2.73  # GIZMO's: max(MinGasTemp, T_CMB) under GALSF; the RT tests run MinGasTemp = 2.73
+DUST_TEMPERATURE_FLOOR = 2.73  # GIZMO's floor on the dust and IR radiation temperatures: the CMB at z = 0
 MAX_DUST_TEMP = 1.0e4  # GIZMO's MAX_DUST_TEMP
 
 BAND_SPECIES = {
@@ -223,8 +228,13 @@ G_0_step = sp.Symbol("G_0_step")
 PHOTOELECTRIC_OVER_STEP = Rule("the photoelectric heating over the step",
                                lambda p: p.transformed(lambda e: e.xreplace({sp.Symbol("G_0"): G_0_step})),
                                only={"Photoelectric Heating"})
-GIZMO_IR_SELF_ABSORPTION = Rule("GIZMO's IR self-absorption of the heating and cooling rates", _heat_scaled(f_IR_selfabs),
-                                exempt={"Gas-dust collisions", "PdV work", "Gas absorption of photon_IR"})
+# The gas's own radiation, which CoolingRate's IR self-absorption factor scales: line and continuum emission, and the
+# line absorption that heats the gas under a warmer bath. Collisional ionization, Compton scattering and the heating by
+# cosmic rays, photoionization and photoelectric absorption keep their full rates.
+SELF_ABSORBED = {"H-e- Line Cooling", "He+-e- Line Cooling", *RECOMBINATION, *FREE_FREE, "Metal line cooling",
+                 "Nebular forbidden-line cooling", "GIZMO H2 + HD cooling", "GIZMO C+, [CI] and CO cooling"}
+GIZMO_IR_SELF_ABSORPTION = Rule("GIZMO's IR self-absorption of the gas's own radiation", _heat_scaled(f_IR_selfabs),
+                                only=SELF_ABSORBED)
 
 RADIATION_PROCESSES = [
     rt.photoionization(donation=ONIR),
@@ -233,6 +243,7 @@ RADIATION_PROCESSES = [
     *[rt.dust_band_absorption(b) for b in (FUV, NUV, ONIR)],
     rt.dust_ir_absorption(),
     rt.gas_ir_absorption(),
+    rt.gas_ir_exchange(rt.ir_exchange_weight()),
     rt.dust_ir_emission(),
     rt.compton_off_bands(BANDS),
 ]
@@ -252,7 +263,7 @@ def _outputs():
     # the kick's IR update counts the donor bands' dust absorption (E_abs_tot_toIR) with the band's own absorbed
     # energy, re-emitted at T_dust, none of it at T_rad: here both leave the dust balance as its emission
     T_new, sums = rt.ir_radiation_temperature(IR_ABSORBERS, ["Dust emission into photon_IR"],
-                                              sorted(set(NUV_ROUTE) | set(IR_ROUTE)))
+                                              sorted(set(NUV_ROUTE) | set(IR_ROUTE) | {rt.GAS_IR_EXCHANGE}))
     return [
         Output("T_rad_new", T_new, units="K", sums=sums,
                doc="IR radiation temperature after the step, GIZMO's photon-number weighting"),
@@ -265,6 +276,8 @@ def make_model():
     """The STARFORGE_LEGACY_RT model"""
     base = make_legacy(dust_balance=False)
     processes = [rt.gas_dust_collisions() if i == "Gas-dust collisions" else p for i, p in base.processes.items()]
+    processes = with_metal_nebular_handover(processes, rt.C_LIGHT * rt.sigma_HI * (n_(EUV) + rt.ir_tail_photon_density()))
+    processes = with_h2_photoionization(processes, rt.C_LIGHT * rt.sigma_HI * n_(EUV))  # the band alone, not the IR tail
     dropped = set(DERIVED) | {"Td"}
     return base.evolve(
         processes + RADIATION_PROCESSES,
@@ -274,7 +287,9 @@ def make_model():
                GIZMO_IR_SELF_ABSORPTION, GIZMO_COOLING_RADIATION, PHOTOELECTRIC_OVER_STEP],
         derived={**base.derived, **DERIVED},
         intermediates=rt.kick_absorption_intermediates() + list(base.intermediates),
-        parameters=[p for p in base.parameters if p.name not in dropped] + RT_PARAMETERS + IR_PARAMETERS,
+        parameters=([p for p in base.parameters if p.name not in dropped] + RT_PARAMETERS + IR_PARAMETERS
+                    + [p for p in LOCAL_SHARE_PARAMETERS if p.name not in {q.name for q in IR_PARAMETERS}]
+                    + HII_FRONT_PARAMETERS),
         species=[*base.species, *BAND_SPECIES.values()],
         variables=[Variable("Td", "dust heat", floor=DUST_TEMPERATURE_FLOOR, ceiling=MAX_DUST_TEMP, units="K",
                             doc="dust temperature: the steady state of the dust's energy balance")],

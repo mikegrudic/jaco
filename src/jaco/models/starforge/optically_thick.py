@@ -4,9 +4,10 @@ COOL_LOWTEMP_THIN_ONLY), for models without a transported IR band.
 GIZMO treats a cell as a slab at temperature T with the Sobolev/TreeCol column Sigma to infinity, radiating from a
 photosphere (Rafikov 2007, eta = 1): per unit volume at most
 
-    L = sigma_SB T^4 A_eff nHcgs / (1 + tau),   A_eff = 2.3 m_p / Sigma,   tau = kappa Sigma,
+    L = sigma_SB T^4 A_eff nHcgs / (1 + tau),   A_eff = m / Sigma,   tau = kappa Sigma,
 
-with nHcgs = 0.76 rho / m_p, and caps the net heating or cooling of CoolingRate, |Q| <= L. Q is every term CoolingRate
+with nHcgs = 0.76 rho / m_p and m the mass per particle the rates count (GIZMO: m_p / 0.76, the mass per H
+nucleus; STARFORGE: 2.3 m_p), and caps the net heating or cooling of CoolingRate, |Q| <= L. Q is every term CoolingRate
 sums, the hydrodynamic PdV work excluded; its gas-dust term, at the dust temperature GIZMO solves at each iterate, is
 the dust's net radiation (absorption less emission), so Q is the radiation of the gas and the dust together. Here Q is
 the heat, and the dust heat, of every process of the model but PdV work and those named exempt: the H2/H- reactions,
@@ -49,10 +50,11 @@ KAPPA_THICK = Parameter("kappa_thick", "cm^2 g^-1", 0.1,
                         "opacity of GIZMO's optically-thick cooling limit at the cell's temperature (cooling.cc 1462-1479)")
 
 
-def thick_limit():
+def thick_limit(particle_mass=2.3):
     """L, GIZMO's Lambda_Thick_BlackBody times nHcgs^2 [erg cm^-3 s^-1]: sigma T^4 A_eff nHcgs / (1 + tau), with
-    Sigma = N_H_cool m_p, so A_eff nHcgs = 2.3 nHcgs / N_H_cool"""
-    return SIGMA_SB * T**4 * 2.3 * nH_gizmo_cooling / (N_H_cool * (1 + kappa_thick * N_H_cool * PROTONMASS))
+    Sigma = N_H_cool m_p and particle_mass the slab's mass per particle in m_p, so A_eff nHcgs = particle_mass nHcgs /
+    N_H_cool"""
+    return SIGMA_SB * T**4 * particle_mass * nH_gizmo_cooling / (N_H_cool * (1 + kappa_thick * N_H_cool * PROTONMASS))
 
 
 def smooth_cap_factor(Q, L, p=SMOOTHNESS):
@@ -79,10 +81,10 @@ def _energy(p):
     return sp.Add(*[p.network[k].rhs for k in ENERGY_ROWS if k in p.network])
 
 
-def with_optically_thick_cap(model, exempt=()):
+def with_optically_thick_cap(model, exempt=(), particle_mass=2.3):
     """model with GIZMO's optically-thick limit on the summed heat and dust heat of capped_ids(model, exempt), as the
-    model assembles them (rules applied). Apply it last: processes added afterwards are scaled without counting
-    towards Q."""
+    model assembles them (rules applied), at particle_mass m_p per particle (thick_limit). Apply it last: processes
+    added afterwards are scaled without counting towards Q."""
     unknown = set(exempt) - set(model.processes)
     if unknown:
         raise ValueError(f"the optically-thick limit exempts processes not in the model: {sorted(unknown)}")
@@ -93,4 +95,4 @@ def with_optically_thick_cap(model, exempt=()):
                                                  else [N_H_COOL])
     return model.evolve(rules=(*model.rules, rule), parameters=params,
                         intermediates=(*model.intermediates, (Q_THICK, Q),
-                                       (F_THICK, smooth_cap_factor(Q_THICK, thick_limit()))))
+                                       (F_THICK, smooth_cap_factor(Q_THICK, thick_limit(particle_mass)))))

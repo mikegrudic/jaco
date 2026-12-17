@@ -4,7 +4,8 @@
 cooling module term for term, and its docstring lists what separates the two, with GIZMO references. Both solve u, T,
 x_H+, x_He+, x_He++ and x_H2 (T and H2 in time, the ions in steady state) and share the KWH H/He ionization balance and
 its cooling, gas-dust coupling, cosmic-ray and photoelectric heating, CMB Compton cooling, tabulated metal lines
-(switched by f_metal), Kim+23 nebular lines (f_neb) and the PdV term (shared_processes()).
+(switched by f_metal), Kim+23 nebular lines (f_neb) and the PdV term (shared_processes()); the legacy models replace the
+metal and nebular lines with GIZMO's own forms and handover (legacy_metal_nebular.py).
 
 STARFORGE in addition: the H2/H- reaction network with the heat of H2 formation and dissociation, H- in steady state,
 and the energy formation radiates as a cooling term under the optically-thick limit;

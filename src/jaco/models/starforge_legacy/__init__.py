@@ -12,8 +12,8 @@ gizmo_jaco_dev e5865f97. What separates it from STARFORGE (jaco.models.starforge
   variable, n_crit weights from fixed mass fractions, its own H- estimate, no D channels; no heat of H2 formation or
   dissociation.
 - Optically-thick limit: CoolingRate's slab cap (1438-1483) as starforge carries it, on the dust's radiation and every
-  other radiative term, with the gas-dust exchange exempt; the same deviations from GIZMO (smooth minimum, opacity at
-  the start-of-step temperature) as optically_thick.py lists.
+  other radiative term, with the gas-dust exchange exempt, at GIZMO's mass per H nucleus (STARFORGE: 2.3 m_p); the
+  same deviations from GIZMO (smooth minimum, opacity at the start-of-step temperature) as optically_thick.py lists.
 - Free electrons: find_abundances_and_rates' metal budget (937-948), whose heavy-ion term is its cosmic-ray ionization
   of the neutrals; no explicit cosmic-ray ionization of H.
 - C+, [CI] 609 um and CO cooling: Lambda_Metals_Neutral (1158-1176), [CI] weighted by the C+ fraction, HM79 CO with an
@@ -23,9 +23,12 @@ gizmo_jaco_dev e5865f97. What separates it from STARFORGE (jaco.models.starforge
 - H2/HD cooling: colliders weighted by the fixed mass fractions X_H, Y_He, HD/H2 = min(0.00126, 4e-5 x_H0 / x_H2)
   (1177-1192).
 
+- Metal lines: GIZMO's tables as GetCoolingRateWSpecies normalizes them (Mg, Si, Ca, Fe times f_refractory below
+  1e5 K, COOL_TABLE_REFRACTORY_GASFRAC), and no nebular term, as GIZMO builds without RT_CHEM_PHOTOION; the RT models
+  add the nebular term, the handover between them and the HII-front terms (starforge/legacy_metal_nebular.py).
+
 Everything else is shared: KWH ionization balance and its cooling, gas-dust coupling, cosmic-ray heating, photoelectric
-heating, CMB Compton cooling, tabulated metal lines (f_metal), nebular lines (f_neb), the CMB-bath and high-temperature
-truncation factors and the PdV term.
+heating, CMB Compton cooling, the CMB-bath and high-temperature truncation factors and the PdV term.
 """
 
 import sympy as sp
@@ -35,9 +38,10 @@ from ..starforge.starforge import (SOLVE_VARS, TIME_DEPENDENT, GIZMO_FAMILY, DER
 from ..starforge.gizmo_lowtemp import gizmo_carbon_cooling, gizmo_H2_cooling
 from ..starforge.h2_chemistry.gizmo_network import GizmoH2Network
 from ..starforge.metal_electrons import metal_electrons
-from ..starforge.symbols import n_Htot, nH_gizmo_cooling, PARAMETERS
+from ..starforge.symbols import n_Htot, nH_gizmo_cooling, PARAMETERS, GIZMO_HYDROGEN_MASSFRAC
 from ..starforge.dust_balance import with_dust_balance, dust_side_beyond_truncation, N_H_COOL
 from ..starforge.optically_thick import with_optically_thick_cap
+from ..starforge.legacy_metal_nebular import metal_line_cooling as legacy_metal_line_cooling, REFRACTORY_PARAMETER
 
 
 def scaled_densities(factor, exclude=frozenset()):
@@ -59,8 +63,10 @@ def make_model(dust_balance=True, optically_thick=True):
     dust's absorption and emission rather than to the gas-dust exchange, so it needs the dust balance. Without it the
     dust radiates optically thin at any depth and a collapsing core never heats above the dust's emission floor."""
     intermediates, fixed_electrons = metal_electrons(nH_gizmo_cooling)
+    processes = [legacy_metal_line_cooling() if p.name == "Metal line cooling" else p for p in shared_processes()
+                 if p.name != "Nebular forbidden-line cooling"]
     model = Model(
-        shared_processes() + [gizmo_H2_cooling, gizmo_carbon_cooling, GizmoH2Network(), pdv_work],
+        processes + [gizmo_H2_cooling, gizmo_carbon_cooling, GizmoH2Network(), pdv_work],
         solve_vars=SOLVE_VARS,
         time_dependent=TIME_DEPENDENT,
         fixed={"C+": sp.S.Zero, "CO": sp.S.Zero},  # carbon counted as atoms in the EOS and metal-line tables
@@ -68,7 +74,7 @@ def make_model(dust_balance=True, optically_thick=True):
         intermediates=intermediates,
         fixed_electrons=fixed_electrons,
         rules=[GIZMO_CLUMPING, GIZMO_DENSITY],
-        parameters=PARAMETERS + [N_H_COOL],
+        parameters=[p for p in PARAMETERS if p.name != "f_neb"] + [N_H_COOL, REFRACTORY_PARAMETER],
         species=SHARED_SPECIES,
     )
     if not dust_balance:
@@ -76,5 +82,6 @@ def make_model(dust_balance=True, optically_thick=True):
     model = with_dust_balance(model, extra=[dust_side_beyond_truncation()])
     if optically_thick:
         model = with_optically_thick_cap(model, exempt=["Gas-dust collisions",
-                                                        "Gas-dust collisions, dust side beyond the truncation"])
+                                                        "Gas-dust collisions, dust side beyond the truncation"],
+                                         particle_mass=1 / GIZMO_HYDROGEN_MASSFRAC)
     return model

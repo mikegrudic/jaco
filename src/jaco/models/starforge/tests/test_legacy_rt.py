@@ -40,7 +40,8 @@ def state(Tv=8e3, **over):
          S("f_metal"): 1.0, S("f_neb"): 1.0, S("x_C,tot"): 2.4e-4, S("Td"): 25.0, S("T_rad"): 30.0, S("T_CMB"): 2.73,
          S("rho"): 50 * 2.34e-24, S("Z_metals"): 0.014, S("gamma_eos"): 5.0 / 3.0, S("u_initial"): 3e11,
          S("rsol"): 1e-3, S("sigma_HI"): 3e-18, S("eps_HI"): 4.8e-12, S("hnu_EUV"): 21.0, S("Δx"): 3e18,
-         S("G_LW_bg"): 0.0, S("gamma_12_UVB"): 0.0, S("eps_H0_UVB"): 0.0, dt: 1e11, S("C_2"): 1.0, S("C_3"): 1.0}
+         S("G_LW_bg"): 0.0, S("gamma_12_UVB"): 0.0, S("gamma_mult_UVB"): 1.0, S("eps_H0_UVB"): 0.0, dt: 1e11, S("C_2"): 1.0, S("C_3"): 1.0,
+         S("f_refractory"): 1.0, S("f_front_mask"): 0.0, S("f_caseB"): 0.0, S("f_H2_EUV"): 0.0}  # HII-front terms off
     xs = {"H+": 0.3, "He+": 0.02, "He++": 1e-3, "H_2": 0.1, "e-": 0.33,
           EUV: 1e-3, FUV: 0.02, NUV: 0.01, ONIR: 0.5, IR: 2.0}
     for el, x in (("C", 2.4e-4), ("N", 6.8e-5), ("O", 4.9e-4), ("Ne", 8.5e-5), ("Mg", 3.2e-5), ("Si", 3.2e-5),
@@ -143,7 +144,9 @@ def gizmo_kappa_band(kappa0, floor, vals):
 
 
 def gizmo_gas_dust_coeff(Tg, Td, Zsol):
-    return 1.116e-32 * math.sqrt(Tg) * (1 - 0.8 * math.exp(-75.0 / Tg)) * Zsol * gizmo_dust_survival(Td)
+    """gas_dust_heating_coeff, with its sputtering cut-off above 3e5 K"""
+    fdust = gizmo_dust_survival(Td) * (math.exp(-min(((Tg - 3e5) / 2e5) ** 2, 40.)) if Tg > 3e5 else 1.0)
+    return 1.116e-32 * math.sqrt(Tg) * (1 - 0.8 * math.exp(-75.0 / Tg)) * Zsol * fdust
 
 
 def nHcgs(vals):
@@ -196,16 +199,15 @@ def test_euv_absorption_is_the_kicks(models, over):
 @pytest.mark.parametrize("over", [{}, PARTLY_MOLECULAR, MOLECULAR])
 def test_photoionization_is_gizmos(models, over):
     """Ionizations per volume c sigma n_gamma nHcgs HI on GIZMO's neutral H (find_abundances_and_rates); the optical
-    band gains hnu_EUV each at c_tilde (the kick's donation); the gas gains eps_HI each (Heat_Ion_from_RHD), times
-    fcorr"""
+    band gains hnu_EUV each at c_tilde (the kick's donation); the gas gains eps_HI each (Heat_Ion_from_RHD), which the
+    IR self-absorption factor does not scale"""
     rt_model, _, euv = models
     v = state(**over)
     ionizations = gizmo_photoionizations(v)
     pi = [process(rt_model, name) for name in rt.EUV_SINKS]
     rows = {k: sum(value(p.network[k].rhs, v) for p in pi if k in p.network) for k in (ONIR, "H+")}
     assert rows[ONIR] == pytest.approx(v[S("rsol")] * v[S("hnu_EUV")] * ionizations, rel=1e-12)
-    fcorr = value(S("f_IR_selfabs"), v, DERIVED)
-    assert sum(value(p.heat, v, DERIVED) for p in pi) == pytest.approx(fcorr * 4.8e-12 * ionizations, rel=1e-12)
+    assert sum(value(p.heat, v, DERIVED) for p in pi) == pytest.approx(4.8e-12 * ionizations, rel=1e-12)
     # the H+ row per n_Htot is GIZMO's dx_HII/dt, abundances per nHcgs (rule GIZMO_ABUNDANCES)
     assert rows["H+"] / v[n_Htot] == pytest.approx(ionizations / nHcgs(v), rel=1e-12)
     pi_euv = [process(euv, name) for name in rt.EUV_SINKS]
@@ -313,7 +315,8 @@ def test_ir_band_gets_the_donations_once(models, over):
     assert model_gain == pytest.approx(kick_gain, rel=1e-9)
     sources = {p.name for p in rt_model.subprocesses if IR in p.network}
     sources -= {"Dust absorption of photon_IR", "Gas absorption of photon_IR", "Dust emission into photon_IR"}
-    assert sources == set(NUV_ROUTE) | set(IR_ROUTE)  # besides the dust, only the gas's cooling return adds to it
+    assert sources == set(NUV_ROUTE) | set(IR_ROUTE) | {rt.GAS_IR_EXCHANGE}  # besides the dust, only the gas's cooling
+    # return and its exchange through the gas opacity add to it
 
 
 def _near_switch(Td):
@@ -360,8 +363,9 @@ def test_zone_switches_are_bounded():
 
 def test_dust_emission_and_ir_rows(models):
     """Dust emission 4 sigma kappa_P(Td) rho Td^4 into the IR band at c_tilde (dust_dEdt); dust and gas absorption of the
-    IR band at kappa(Td, T_rad), the gas heated at c_tilde/c of the physical rate and A(T_rad) of it as GIZMO's kick
-    does. abs=0 throughout: these are cgs rates far below pytest.approx's default absolute tolerance"""
+    IR band at kappa(Td, T_rad), both heating the dust as the kick's rt_eqm_dust_temp counts them, the gas getting none
+    of it (the kick re-emits all it absorbs). abs=0 throughout: these are cgs rates far below pytest.approx's default
+    absolute tolerance"""
     rt_model, _, _ = models
     v = state(Td=60.0, T_rad=45.0)
     c = cell_of(v)
@@ -377,49 +381,37 @@ def test_dust_emission_and_ir_rows(models):
     assert value(p.network["dust heat"].rhs, v) == pytest.approx(dust_abs, rel=1e-12, abs=0)
     assert value(p.network[IR].rhs, v) * EV == pytest.approx(-r * dust_abs, rel=1e-12, abs=0)
     p = process(rt_model, "Gas absorption of photon_IR")
-    d = v[dt]
-    x = r * C_LIGHT * gizmo_kappa_ir(v[S("Td_initial")], 45.0, -1, 1, c) * v[S("rho")] * d  # the kick's dust absorption
-    share = 2 * -math.expm1(-x / 2) / x * (1 - 0.5 / (1 + 725.0**2 / (1 + 45.0**2)))
-    assert value(p.heat, v) == pytest.approx(r * share * gas_abs, rel=1e-9, abs=0)
+    assert sp.sympify(p.heat) == 0
     assert value(p.network["dust heat"].rhs, v) == pytest.approx(gas_abs, rel=1e-12, abs=0)  # rt_eqm_dust_temp counts it all
-    assert value(p.network[IR].rhs, v) * EV == pytest.approx(-r * (share + 1) * gas_abs, rel=1e-9, abs=0)  # the share, and the
-    # dust balance's re-emission of the gas absorption, which the kick does not make
+    assert value(p.network[IR].rhs, v) * EV == pytest.approx(-r * gas_abs, rel=1e-12, abs=0)
 
 
-@pytest.mark.parametrize("rho_", [2.3e-22, 2.3e-18, 2.3e-14])
-@pytest.mark.parametrize("T_rad", [45.0, 500.0])
-@pytest.mark.parametrize("neutral", [True, False])
-def test_gas_share_is_two_half_kicks(models, rho_, T_rad, neutral):
-    """rt_update_driftkick, twice per step: each half-step kick absorbs e0 (1 - exp(-a dt/2)) of the IR band, a at the
-    absorption opacity kappa(-1, 0), and gives the gas the share fgas = kappa(-1, -1) / kappa(0, 0) of that, straight
-    into its internal energy, re-emitting the rest; the model's gas heating over the step is that, to first order in
-    the gas opacity, from optically thin (the rate) to thick (2 fgas e0 per step). The dust part of the extinction
-    kappa(0, 0) lacks the absorption factor A(T_rad), so the gas gets A(T_rad) of its own absorption (0.998 at 45 K,
-    0.84 at 500 K). The model leaves the gas and electron-scattering opacity out of that denominator (kick_gas_share):
-    in neutral gas it is GIZMO's share, in the partly ionized default state GIZMO's times kappa(0, 0) over its dust part"""
+@pytest.mark.parametrize("Tv,T_rad,rho_", [(60.0, 45.0, 2.3e-18), (300.0, 45.0, 2.3e-20), (30.0, 500.0, 2.3e-20),
+                                            (2e3, 45.0, 2.3e-20)])
+def test_ir_exchange_is_gizmos(models, Tv, T_rad, rho_):
+    """rt_ir_gas_exchange_rate (starforge_dev 791588fcd) without a band source: the gas gains c/c_tilde of
+    (E - E_bb)(1 - exp(-x)) / dt, x = w c_tilde kappa(-1, -1)(Td, T_rad) rho dt, w = tau^2 / (1 + tau^2) with CoolingRate's
+    tau = kappa(-1, -1)(T, T) rho dx / 2, E_bb = (4 sigma / c) T^4; the band loses c_tilde/c of it. The model's
+    implicit rate is the x -> 0 limit, so they agree to O(x): compared where x << 1, to the rounding of 1 - fcorr"""
     rt_model, _, _ = models
-    over = dict(Tv=60.0, **{"H+": 1e-6, "e-": 1e-6, "H_2": 0.49}) if neutral else {}
-    v = state(Td=60.0, T_rad=T_rad, rho=rho_, **over)
+    v = state(Tv, Td=60.0, T_rad=T_rad, rho=rho_)
     c = cell_of(v)
-    d, r = v[dt], v[S("rsol")]
-    k_dust = gizmo_kappa_ir(v[S("Td_initial")], T_rad, -1, 1, c)
-    k_gas = gizmo_kappa_ir(60.0, T_rad, -1, -1, c)
-    k_abs, k_ext = gizmo_kappa_ir(60.0, T_rad, -1, 0, c), gizmo_kappa_ir(60.0, T_rad, 0, 0, c)
-    e = u_band(v, IR)
-    gas = 0.0
-    for _ in range(2):
-        de_abs = e * -math.expm1(-r * C_LIGHT * k_abs * rho_ * d / 2)
-        gas += de_abs * k_gas / k_ext
-        e -= de_abs * k_gas / k_ext
-    if not neutral:
-        gas *= k_ext / gizmo_kappa_ir(60.0, T_rad, 0, 1, c)
-    model = value(process(rt_model, "Gas absorption of photon_IR").heat, v) * d
-    assert model == pytest.approx(gas, rel=3 * k_gas / k_dust + 1e-6, abs=0)
+    r, d = v[S("rsol")], v[dt]
+    tau = gizmo_kappa_ir(Tv, Tv, -1, -1, c) * rho_ * v[S("Δx")] / 2
+    w = 1 - 1 / (1 + tau * tau)  # GIZMO's 1 - fcorr, which keeps ~1e-16 / w of w where tau is small
+    x = w * r * C_LIGHT * gizmo_kappa_ir(60.0, T_rad, -1, -1, c) * rho_ * d
+    E, E_bb = u_band(v, IR), 4 * 5.67e-5 / C_LIGHT * Tv**4
+    gizmo = min((E - E_bb) * -math.expm1(-x), E) / (r * d)
+    p = process(rt_model, rt.GAS_IR_EXCHANGE)
+    heat = value(p.heat, v, DERIVED)
+    assert x < 1e-3 and heat != 0
+    assert heat == pytest.approx(gizmo, rel=x + 1e-9 + 1e-15 / w, abs=0)
+    assert value(p.network[IR].rhs, v, DERIVED) * EV == pytest.approx(-r * heat, rel=1e-12, abs=0)
 
 
 def test_gas_dust_collisions_are_the_dust_balances(models):
-    """gas_dust_heating_coeff nHcgs^2 (T - Td) with the surviving dust at Td and no high-temperature truncation
-    (rt_ir_lambdadust); the dust reservoir gets what the gas loses"""
+    """gas_dust_heating_coeff nHcgs^2 (T - Td) with the surviving dust at Td, its sputtering cut-off and no 10^4.5 K
+    truncation (rt_ir_lambdadust); the dust reservoir gets what the gas loses"""
     rt_model, _, _ = models
     for Tv in (30.0, 8e3, 5e5):
         v = state(Tv, Td=40.0)
@@ -549,9 +541,8 @@ def test_compton_off_bands_is_gizmos(models):
     teff = {EUV: 2340 * v[S("hnu_EUV")], FUV: 24400.0, NUV: 12000.0, ONIR: 2800.0, IR: 50.0}
     lam = sum(2.16e-35 / nHcgs(v) * u_band(v, b) / EV * (v[x_("e-")] if te < 3e4 else 1.0) * (v[T] - te)
               for b, te in teff.items())
-    p = process(rt_model, "Inverse Compton cooling (RT bands)")
-    fcorr = value(S("f_IR_selfabs"), v, DERIVED)
-    assert value(p.heat, v, DERIVED) == pytest.approx(-fcorr * lam * nHcgs(v) ** 2, rel=1e-9)
+    p = process(rt_model, "Inverse Compton cooling (RT bands)")  # not scaled by the IR self-absorption factor
+    assert value(p.heat, v, DERIVED) == pytest.approx(-lam * nHcgs(v) ** 2, rel=1e-9)
 
 
 def gizmo_bb_frac(E1, E2, Teff):

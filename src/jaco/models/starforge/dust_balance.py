@@ -25,7 +25,7 @@ from .symbols import Z_dust, f_dust, n_Htot, sqrt_T, T, lowtemp_truncation, dust
 SIGMA_SB = 5.67e-5  # as GIZMO writes the dust emission
 PROTONMASS = 1.67262178e-24  # GIZMO's PROTONMASS_CGS, with which the host converts Sigma to N_H_cool
 SUBLIMATION_T, SUBLIMATION_HALF_WIDTH = 1500.0, 5.0  # dust_planck_mean_opacity's last zone boundary [K]
-DUST_TEMPERATURE_FLOOR = 2.73  # rt_eqm_dust_temp's: the CMB at z = 0
+DUST_TEMPERATURE_FLOOR = 2.73  # GIZMO's (rt_eqm_dust_temp, get_min_allowed_dustIRrad_temperature): the CMB at z = 0
 MAX_DUST_TEMP = 1.0e4  # GIZMO's
 
 A_dust = sp.Symbol("A_dust")
@@ -68,11 +68,11 @@ DUST_RADIATION = ("Dust absorption of the background radiation", "Dust thermal e
 
 
 def dust_side_beyond_truncation():
-    """What dust_dEdt's gas-dust term takes beyond CoolingRate's: the dust balance has gas_dust_heating_coeff without
-    the high-temperature truncations the gas side carries (gas_dust_collisions.py), so above ~3e4 K the dust gets more
-    than the gas loses"""
-    coeff = 1.116e-32 * sqrt_T * (1.0 - 0.8 * sp.exp(-75.0 / T)) * Z_dust * f_dust
-    return Transfer(n_Htot**2 * coeff * (1 - lowtemp_truncation * dust_sputtering_truncation) * (T - T_dust),
+    """What dust_dEdt's gas-dust term takes beyond CoolingRate's: the dust balance has gas_dust_heating_coeff, which
+    carries the sputtering cut-off above 3e5 K, without the 10^4.5 K truncation the gas side also carries
+    (gas_dust_collisions.py), so above ~3e4 K the dust gets more than the gas loses"""
+    coeff = 1.116e-32 * sqrt_T * (1.0 - 0.8 * sp.exp(-75.0 / T)) * Z_dust * f_dust * dust_sputtering_truncation
+    return Transfer(n_Htot**2 * coeff * (1 - lowtemp_truncation) * (T - T_dust),
                     {"dust heat": 1}, name="Gas-dust collisions, dust side beyond the truncation",
                     bibliography=["GIZMO dust_dEdt"])
 

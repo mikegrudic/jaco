@@ -22,9 +22,9 @@ import numpy as np
 import sympy as sp
 from jaco.processes import Reaction, ThermalTerm, Transfer
 from jaco.symbols import n_, dt
-from .symbols import T, n_Htot, nH_gizmo_cooling, sqrt_T
+from .symbols import T, n_Htot, nH_gizmo_cooling, sqrt_T, dust_sputtering_truncation
 from .dust_opacity import (T_dust, T_rad, rho, Z_dust, ir_dust_opacity, ir_gas_opacity, band_dust_opacity,
-                           dust_survival, dust_ir_absorption_fraction)
+                           dust_survival)
 
 C_LIGHT = 2.9979e10  # GIZMO's C_LIGHT_CGS
 EV = 1.60217733e-12  # GIZMO's ELECTRONVOLT_IN_ERGS: the energy unit of the bands counted in eV
@@ -104,13 +104,19 @@ def photoionization(donation=None):
     return Reaction(equation, C_LIGHT * sigma_HI, eps_HI, clumping=1, row_factors=rows, name=name, bibliography=bib)
 
 
+def ir_tail_photon_density():
+    """Ionizing photons per cm^3 in the IR band's blackbody tail above 13.6 eV at T_rad, counted at
+    max(hnu_EUV, T_rad/2959.81) eV (rt_irband_egydensity_in_band over the photon energy, as CoolingRate counts them)"""
+    return n_(IR) * blackbody_fraction(13.6, 500.0, T_rad) / sp.Max(hnu_EUV, T_rad / 2959.81)
+
+
 def ir_tail_photoionization():
     """Photoionization of H by the IR band's blackbody tail above 13.6 eV at T_rad (cooling.cc 1235-1238 and 859-878,
     rt_irband_egydensity_in_band), photons counted at max(hnu_EUV, T_rad/2959.81) eV; GIZMO's kick does not take them
     from the IR band, so neither does this. Written on atomic H, as photoionization(); the tail matters only where
     T_rad >~ 2e4 K"""
-    n_tail = n_(IR) * blackbody_fraction(13.6, 500.0, T_rad) / sp.Max(hnu_EUV, T_rad / 2959.81)
-    return Reaction("H -> H+ + e-", rate=C_LIGHT * sigma_HI * n_("H") * n_tail, heat_per_reaction=eps_HI, clumping=1,
+    return Reaction("H -> H+ + e-", rate=C_LIGHT * sigma_HI * n_("H") * ir_tail_photon_density(), heat_per_reaction=eps_HI,
+                    clumping=1,
                     name="Photoionization of H by the IR band's tail",
                     bibliography=["GIZMO cooling.cc CoolingRate and find_abundances_and_rates"])
 
@@ -200,36 +206,30 @@ def dust_ir_absorption():
                     bibliography=["GIZMO rt_utilities.cc dust_dE_cooling", "2003A&A...410..611S"])
 
 
-def kick_gas_share():
-    """The share A(T_rad) 2 (1 - exp(-x/2)) / x of the gas IR absorption rate GIZMO's two half-step kicks give the gas:
-    each absorbs at most the band's energy, e0 (1 - exp(-x/2)), and gives the gas its opacity share of that, straight
-    into its internal energy (rt_update_driftkick). x = c_tilde kappa rho dt at the dust's absorption opacity (which
-    dominates the band's) and the start-of-step dust temperature, so a function of parameters only. GIZMO's opacity
-    share divides by the extinction kappa(0, 0), whose dust part lacks the absorption factor A(T_rad)
-    (dust_ir_absorption_fraction), so the gas gets A(T_rad) of its own absorption. Not reproduced: the gas and
-    electron-scattering opacity in that denominator (negligible in neutral gas, 6% at x_e = 0.33 in
-    test_gas_share_is_two_half_kicks)"""
-    a = rsol * C_LIGHT * ir_dust_opacity(T_dust_initial, T_rad) * rho * dt
-    x = sp.Min(a, 100)
-    share = sp.Piecewise((1 - x / 4 + x * x / 24, x < 1e-3), (2 * (1 - sp.exp(-x / 2)) / a, True))
-    return dust_ir_absorption_fraction(T_rad) * share
-
-
 def gas_ir_absorption():
-    """Gas absorption of the IR band at the non-dust absorption opacity (rt_kappa_adaptive_IR_band flags -1, -1), as
-    GIZMO's kick and dust balance take it: each half-step kick heats the gas with its share of the energy the band
-    absorbs, at c_tilde/c of the physical rate (1:1 with the band's loss), at most the band's energy per kick and
-    A(T_rad) of it (kick_gas_share); rt_eqm_dust_temp counts the whole absorption at the true c as the dust's heating (its absorbed
-    power is the band's at the gas and dust absorption opacity, flags -1, 0), while the kick re-emits only the dust's
-    share into the band: the dust balance's re-emission of the gas share is taken back from the band. Reproduced,
-    though the dust heating creates energy. In an optically thick cell the band is absorbed and re-emitted many times
-    over a step; uncapped, the gas share would drain it at every pass and the kick's per-kick cap matters"""
+    """Gas absorption of the IR band at the non-dust absorption opacity (rt_kappa_adaptive_IR_band flags -1, -1), as the
+    kick's dust temperature takes it: rt_eqm_dust_temp counts the band's whole absorption at the true c as the dust's
+    heating (its rate is the band's at the gas and dust absorption opacity, flags -1, 0), and the kick re-emits all the
+    absorbed energy into the band, here as the dust's emission. Reproduced, though the dust heating creates energy. The
+    gas's own exchange with the band through this opacity is gas_ir_exchange"""
     power = C_LIGHT * ir_gas_opacity(T_rad, T_dust) * rho * n_(IR) * EV
-    share = kick_gas_share()
-    return Transfer(power, {IR: -rsol * (share + 1) / EV, "heat": rsol * share, "dust heat": 1},
-                    name="Gas absorption of photon_IR",
+    return Transfer(power, {IR: -rsol / EV, "dust heat": 1}, name="Gas absorption of photon_IR",
                     bibliography=["GIZMO rt_utilities.cc rt_update_driftkick, rt_eqm_dust_temp and "
                                   "rt_kappa_adaptive_IR_band"])
+
+
+def gas_ir_exchange(weight):
+    """The IR band's exchange with the gas through the gas-phase opacity (rt_ir_gas_exchange_rate, in CoolingRate):
+    absorption of the band at c kappa_gas rho against the gas's emission through the same opacity (Kirchhoff: the band
+    filled to a blackbody at T), times weight, the self-absorbed part of the gas's emission, tau^2 / (1 + tau^2). The
+    gas gets c/c_tilde of what the band loses. GIZMO integrates it over the step at fixed opacity and band source (an
+    exponential in c_tilde weight kappa rho dt, capped at the band's content); here it is a term of the implicit step"""
+    power = weight * C_LIGHT * ir_gas_opacity(T_rad, T_dust) * rho * (n_(IR) - A_RAD * T**4) * EV
+    return Transfer(power, {IR: -rsol / EV, "heat": 1}, name=GAS_IR_EXCHANGE,
+                    bibliography=["GIZMO rt_utilities.cc rt_ir_gas_exchange_rate"])
+
+
+GAS_IR_EXCHANGE = "IR exchange of the gas through its opacity"
 
 
 def dust_ir_emission():
@@ -242,9 +242,10 @@ def dust_ir_emission():
 
 def gas_dust_collisions():
     """Gas-dust heat exchange as GIZMO's dust balance writes it (rt_ir_lambdadust, dust_dE_cooling): the coefficient
-    gas_dust_heating_coeff (eos.cc 255-263) with the surviving dust at T_dust, without CoolingRate's high-temperature
-    truncations, which its RT_INFRARED branch overwrites"""
-    coeff = 1.116e-32 * sqrt_T * (1.0 - 0.8 * sp.exp(-75.0 / T)) * Z_dust * dust_survival(T_dust)
+    gas_dust_heating_coeff (eos.cc) with the surviving dust at T_dust and its sputtering cut-off above 3e5 K, without
+    CoolingRate's 10^4.5 K truncation, which its RT_INFRARED branch overwrites"""
+    coeff = (1.116e-32 * sqrt_T * (1.0 - 0.8 * sp.exp(-75.0 / T)) * Z_dust * dust_survival(T_dust)
+             * dust_sputtering_truncation)
     return ThermalTerm(n_Htot * n_Htot * coeff * (T_dust - T), name="Gas-dust collisions",
                        bibliography=["1979ApJS...41..555H", "GIZMO eos.cc gas_dust_heating_coeff"],
                        clumping=sp.Symbol("C_2"), reservoir="dust heat")
@@ -308,6 +309,14 @@ def ir_self_absorption():
     return 1 / (1 + tau**2)
 
 
+def ir_exchange_weight():
+    """The self-absorbed part of the gas's emission, 1 - ir_self_absorption() = tau^2 / (1 + tau^2), the weight of
+    gas_ir_exchange. Written as the ratio: 1 - 1/(1 + tau^2) is exactly 0 in double precision below tau ~ 1e-8 and
+    round-off above it, which leaves the rate inconsistent with its symbolic derivatives"""
+    tau = ir_gas_opacity(T, T) * rho * sp.Symbol("Δx") / 2
+    return tau**2 / (1 + tau**2)
+
+
 def uvb_shielding(nH, gamma_12):
     """return_uvb_shieldfac (Rahmati et al. 2012 form, cooling.cc 2571-2586)"""
     log_T = sp.log(T, 10)
@@ -334,8 +343,7 @@ def ir_radiation_temperature(absorbers, dust_emitters, gas_emitters):
     at T_rad, the rest of the final band at the dust and gas temperatures in proportion to their (positive) emission.
     The surviving share is the kick's exp(-a dt), a the absorption rate at the end of the step: the gross absorption
     and emission of the implicit step can exceed the band's energy many times over in an optically thick cell, so they
-    cannot weight it directly. Not reproduced: the kick also counts the gas's opacity share of the absorbed energy,
-    which goes to the gas, as photons at max(T_rad, T) (a share below 1e-2 outside dense ionized gas)"""
+    cannot weight it directly."""
     A, D, G = sp.symbols("A_IR D_IR G_IR")
     n0 = n_Htot * sp.Symbol("x_photon_IR_initial")
     n1 = n_(IR)
