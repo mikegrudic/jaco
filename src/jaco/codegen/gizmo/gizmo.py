@@ -1,4 +1,4 @@
-"""Command-line entry point: generate GIZMO's JACO microphysics sources for a jaco model.
+"""Command-line entry point: generate GIZMO's jaco microphysics sources for a jaco model.
 
     python -m jaco.codegen.gizmo.gizmo starforge --language c --ext .cc --output-dir cooling
 

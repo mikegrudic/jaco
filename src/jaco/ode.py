@@ -46,7 +46,7 @@ STEP_TOL = 1e-6  # solve_step: relative change of every unknown at convergence (
 STEP_STALL = 10.0  # a full step within this many tol that the line search cannot improve on is round-off: converged
 STEP_MAXITER = 100
 STEP_BACKTRACK = 12  # halvings of the Newton step in the line search
-STEP_T_BOUNDS = (1.0, 1e10)  # the gas temperature's bounds in a step [K], as GIZMO's JACO solver's
+STEP_T_BOUNDS = (1.0, 1e10)  # the gas temperature's bounds in a step [K], as GIZMO's jaco solver's
 STEP_LINEAR_SCALE = 1e-30  # the smallest value a linear unknown's relative change is measured against
 
 
@@ -741,7 +741,7 @@ class OdeSystem:
             row_scale = np.max(np.abs(J), axis=1)
             row_scale[row_scale == 0] = 1.0
             # an unknown at a bound whose Newton step points out of it is pinned there: its row and column leave the
-            # linear system and the merit (GIZMO's JACO solver, tier 1), so that a residual nothing can remove (a
+            # linear system and the merit (GIZMO's jaco solver, tier 1), so that a residual nothing can remove (a
             # species at its floor still being destroyed) neither steers the step nor stalls the line search
             lower, upper = self._step_at_bounds(T, x, balance, lin)
             # a balance variable nothing depends on (its column is zero: the dust temperature with no dust) leaves
