@@ -453,7 +453,7 @@ class OneZone:
 
     # ------------------------------------------------------------------ implicit stepping (step mode)
 
-    SUBSTEP_MAX = 2000  # adaptive substeps of a failed step, and their smallest fraction of it (GIZMO's JACO solver's
+    SUBSTEP_MAX = 2000  # adaptive substeps of a failed step, and their smallest fraction of it (GIZMO's jaco solver's
     SUBSTEP_MIN_FRAC = 1e-6  # tier 3: JACO_SUBCYCLE_MAXSTEPS, JACO_SUBCYCLE_MIN_FRAC)
 
     def _bands(self):
@@ -503,7 +503,7 @@ class OneZone:
         return absorption
 
     def _solve_with_substeps(self, T, x, balance, p):
-        """one implicit step over p["Δt"]; if Newton fails, adaptive substeps as GIZMO's JACO solver takes them (tier 3:
+        """one implicit step over p["Δt"]; if Newton fails, adaptive substeps as GIZMO's jaco solver takes them (tier 3:
         half the step first, the substep doubled after a success and halved after a failure; between substeps the
         start-of-step energy and time-dependent abundances move to the substep's answer, everything else stays).
         Returns (T, x, balance, outputs, iterations, substeps)."""

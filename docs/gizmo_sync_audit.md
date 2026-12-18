@@ -226,7 +226,7 @@ alphabetical, so the new symbols shift the indices of later fields. That only ma
 
 ## 9. gmc_cooling with JACO=starforge after these fixes
 
-Test statistic (median T in 9 log bins over n_H = 10-1000 cm^-3), JACO / legacy: before 1.11, 1.34, 1.71, 2.22, 2.82,
+Test statistic (median T in 9 log bins over n_H = 10-1000 cm^-3), jaco / legacy: before 1.11, 1.34, 1.71, 2.22, 2.82,
 3.14, 3.69, 4.23, 5.19 (max f_H2 0.005); after 0.68, 0.68, 0.72, 0.87, 1.25, 1.68, 2.10, 2.11, 1.81 (max f_H2 0.81,
 mean 0.22 vs legacy 0.37). The legacy run matches the reference to 0.2%.
 
@@ -288,7 +288,7 @@ factors, PdV. Both use GIZMO's clumping estimator, 1 + (0.5 |grad v| dx / c_s)^2
 benchmark at rel 0.1) and `jaco` (`JACO=starforge`, runs to completion). `test/isodisk_thermalfb` and the feedback
 tests' jaco variants use `starforge`.
 
-gmc_cooling, median T per bin (n_H = 13-774 cm^-3), JACO / benchmark:
+gmc_cooling, median T per bin (n_H = 13-774 cm^-3), jaco / benchmark:
 
 - `starforge_legacy`: 0.956 0.990 1.000 1.008 1.015 1.012 1.006 1.000 1.003 (pass). At the legacy run's final cell
   states its heating, cooling and x_e are 0.99-1.00, 1.000-1.006 and 0.98-1.00 of GIZMO's stored values.

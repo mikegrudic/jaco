@@ -229,7 +229,7 @@ them does not compile; and the host reads the outputs `photoionization_rate` and
 What the host requires of the variables, enforced by the `#error` guards at the top of `jaco.cc`:
 - `u` and `T`, `T` time-dependent (the energy equation; `u_initial` is the cell's energy at the start of the step).
 - `H+`, `He+` and `He++` together as solve variables define `JACO_SOLVES_IONS` (and then `y` must be a parameter):
-  the ions are seeded from a CIE table and the cell's `Ne`, and `Ne` is written back. Without all three the JACO path
+  the ions are seeded from a CIE table and the cell's `Ne`, and `Ne` is written back. Without all three the jaco path
   never writes `Ne`. Under `RT_CHEM_PHOTOION` the model must solve the ions with `H+` time-dependent
   (`JACO_TRACKS_HII`: the cell's `HII` is the start value and is written back).
 - `H_2` as a solve variable writes `MolecularMassFraction` back (the write-back reads `x_H+`, so `H_2` without `H+`
@@ -273,7 +273,7 @@ In order of cost:
 4. The solver driver in the GIZMO tree, `make -C test/jaco_solver MODEL=<model> test` (it always regenerates; it takes
    `PYTHON=`, not `JACO_PYTHON`). Models named `starforge*` or `sfx_*` get the full driver: sweeps over density,
    temperature, step, PdV work and seed, warm starts, an equilibrium reference check, and recorded cells (states that
-   broke the solver in runs, replayed from a `JACO FATAL` dump with `replay`). Every other model gets the generic
+   broke the solver in runs, replayed from a `jaco FATAL` dump with `replay`). Every other model gets the generic
    driver: sweeps over density, temperature, step and PdV work only, with every parameter but `n_Htot`, `Δt`, `x_H`,
    `y`, `pdv_work` and `u_initial` at zero. So it exercises the solver, not your parameters.
 5. GIZMO tests under `JACO=<model>`: the closed-box ledger (`test/rt_closed_box`, models with bands), the

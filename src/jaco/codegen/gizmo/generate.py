@@ -1,4 +1,4 @@
-"""Write the jaco-generated microphysics sources that GIZMO's JACO build compiles.
+"""Write the jaco-generated microphysics sources that GIZMO compiles under JACO=<model>.
 
 Artifact set (C, with source extension ``ext``):
 
@@ -102,7 +102,7 @@ _UTIL_LOADER = r"""
 {definitions}
 
 static void jaco_table_fatal(const char *path, const char *msg) {{
-    fprintf(stderr, "JACO FATAL: %s: %s\n", path, msg);
+    fprintf(stderr, "jaco FATAL: %s: %s\n", path, msg);
     fprintf(stderr, "  {table_file} is written by the jaco codegen next to the generated sources (GIZMO: cooling/)\n"
                     "  and must be copied into the run directory from the same build.\n");
     fflush(stderr);
