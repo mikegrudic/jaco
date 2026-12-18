@@ -157,3 +157,14 @@ def test_ionization_balance_start_differentiable_without_H2():
     vals = {s: 1.0 for s in args}
     vals.update({T: 10.0, n_Htot: 1e3, x_("H_2"): 0.0})
     assert np.isfinite(c_lambdify(args, d)(*[vals[s] for s in args]))
+
+
+@pytest.mark.parametrize("collider", ["H", "H_2", "He"])
+def test_dissociation_bounded_where_he_is_fully_ionized(collider):
+    """In hot gas with x_He = 0 the He critical-density fit, evaluated at T <= 1e5 K, keeps d ln k / d x_He+ of order
+    n / n_cr,He(1e5 K) ~ 11 n; the unclamped fit gave ~1e217 n and a singular solver Jacobian."""
+    expr = H2_collisional_dissociation(collider).rate_coefficient.subs(REDUCTIONS)
+    k, dk = c_lambdify(ARGS, expr), c_lambdify(ARGS, sp.diff(expr, x_Hep))
+    for Tv in (1e6, 1e8, 1e10):
+        vals = (Tv, 1.0, 1.0 - 1e-6, 1e-20, 0.0944, 0.0, 0.0944, 1e21, 1e-13, 3e17)  # x_He+ = y: no neutral He
+        assert np.isfinite(dk(*vals)) and abs(dk(*vals)) <= 1e4 * k(*vals)

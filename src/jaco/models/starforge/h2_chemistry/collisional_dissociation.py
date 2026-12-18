@@ -11,6 +11,7 @@ from jaco.processes import Reaction
 import sympy as sp
 
 LN10 = sp.log(10.0)
+T_NCR_HE_MAX = 1e5  # [K] ceiling of the He critical-density fit's temperature (1/n_cr,He = 11 cm^3 there)
 
 
 def H2_collisional_dissociation(collider, isotopologue="H_2", chemical_heat=True):
@@ -37,11 +38,12 @@ def H2_collisional_dissociation(collider, isotopologue="H_2", chemical_heat=True
     # (v=0) and LTE assumptions for states for collisional dissociation rates
     logT4 = log_T - 4.0
     ln_T = sp.ln(T)
-    # inverse critical densities 1/n_cr = 10^-(...). The He one grows as 10^(6.2e-5 T) and overflows double precision
-    # above ~5e6 K, so its exponent is capped at 500 (where n/n_cr > 1e217 and f_0 ~ 0 regardless).
+    # inverse critical densities 1/n_cr = 10^-(...), GA08 eqs. 15-17. The He fit (Dove et al. 1987; no stated range)
+    # grows as 10^(6.2e-5 T): unbounded, d f_0 / d x_He = -n f_0^2 / n_cr,He reaches ~1e217 n where x_He = 0 in hot gas
+    # and makes the solver's Jacobian singular. It is evaluated at min(T, T_NCR_HE_MAX), above which H2 does not survive.
     inv_ncr_H = sp.exp(-LN10 * (3.0 - 0.416 * logT4 - 0.327 * logT4 * logT4))
     inv_ncr_H2 = sp.exp(-LN10 * (4.845 - 1.3 * logT4 + 1.62 * logT4 * logT4))
-    inv_ncr_He = sp.exp(sp.Min(-LN10 * 5.0792 * (1.0 - 1.23e-5 * (T - 2000.0)), 500.0))
+    inv_ncr_He = sp.exp(-LN10 * 5.0792 * (1.0 - 1.23e-5 * (sp.Min(T, T_NCR_HE_MAX) - 2000.0)))
     n_ncrit = n_Htot * (x_("H") * inv_ncr_H + x_("H_2") * inv_ncr_H2 + x_("He") * inv_ncr_He)
     if isotopologue == "HD":
         n_ncrit /= 100  # GA08 2.1.7 - HD gets a 100x higher ncrit
