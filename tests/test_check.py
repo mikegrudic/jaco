@@ -126,3 +126,87 @@ def test_helpers_follow_the_generated_c():
     assert f((1.5, 2.5), "t", -1) == pytest.approx(4 * 1.5 + 2.5)
     assert f((1.5, 2.5), "t", 0) == pytest.approx(4.0) and f((1.5, 2.5), "t", 1) == pytest.approx(1.0)
     assert f((5.0, 2.5), "t", -1) == pytest.approx(8 + 2.5) and f((5.0, 2.5), "t", 0) == 0.0  # clamped: zero slope
+
+
+# --------------------------------------------------------------------------- #
+# extrapolation
+# --------------------------------------------------------------------------- #
+
+def runaway(T_fit):
+    """a cooling term on a fit that runs away as exp(T / 10 K)"""
+    return ThermalTerm(-1e-25 * n_Htot**2 * sp.exp(T_fit / 10), name="runaway fit")
+
+
+def test_an_extrapolated_fit_is_flagged_and_its_clamp_clears_it():
+    from jaco.fit_ranges import fit_input
+    flagged = jaco.check(toy(runaway(T)), "envelope", fd=False).extrapolation
+    assert [(f.process, f.variable) for f in flagged] == [("runaway fit", "T")]
+    assert flagged[0].worst > 1e8 and flagged[0].example["T"] > 1e7 and flagged[0].driver == "undeclared"
+    clamped = runaway(fit_input(T, hi=1e3, source="test", reason="test"))
+    assert not jaco.check(toy(clamped), "envelope", fd=False).extrapolation
+
+
+def test_a_boltzmann_factor_in_cold_gas_is_not_flagged():
+    """exp(-E/kT) has d ln r / d ln T = E/kT: 3e5 for E/k = 3e5 K at T = 1 K, physics rather than extrapolation"""
+    hot_line = ThermalTerm(-1e-20 * n_Htot**2 * sp.exp(-3e5 / T), name="hot line")
+    report = jaco.check(toy(hot_line), "envelope", fd=False)
+    assert not report.extrapolation, report.summary()
+
+
+def test_the_driver_is_the_declared_input_and_acceptance_is_reported():
+    from jaco.fit_ranges import ACCEPTED, accept_extrapolation, fit_input
+    wide = runaway(fit_input(T, hi=1e9, source="too wide", reason="test"))
+    (f,) = jaco.check(toy(wide), "envelope", fd=False).extrapolation
+    assert f.driver == "T (too wide)" and f.driver_sensitivity > 1e7 and not f.accepted
+    accept_extrapolation("runaway fit", "T", reason="a test")
+    try:
+        report = jaco.check(toy(wide), "envelope", fd=False)
+        assert report.extrapolation[0].accepted == "a test" and not report.unresolved
+    finally:
+        ACCEPTED.pop("runaway fit")
+
+
+def test_an_abundance_sensitivity_is_measured_against_mass_action():
+    """a rate of order 2 in x_H+ is not flagged at any abundance; one through exp(1e9 x_H+) is"""
+    x = sp.Symbol("x_H+")
+    order_2 = ThermalTerm(-1e-25 * n_Htot**2 * x**2, name="order 2")
+    assert not jaco.check(toy(order_2), "envelope", fd=False).extrapolation
+    steep = ThermalTerm(-1e-25 * n_Htot**2 * sp.exp(1e9 * x), name="steep in x")
+    found = {(f.process, f.variable) for f in jaco.check(toy(steep), "envelope", fd=False).extrapolation}
+    assert ("steep in x", "x_H+") in found
+
+
+@pytest.mark.slow
+def test_the_unclamped_he_critical_density_is_flagged(monkeypatch):
+    """GA08's He critical-density fit without its T <= 1e5 K limit makes starforge's H2 collisional dissociation rows
+    depend on the He abundance as exp(500) where He is fully ionized"""
+    import jaco.models.starforge.h2_chemistry.collisional_dissociation as cd
+    real = cd.fit_input
+    monkeypatch.setattr(cd, "fit_input", lambda x, lo=None, hi=None, **kw:
+                        x if kw["source"].startswith("Dove") else real(x, lo, hi, **kw))
+    model = import_module("jaco.models.starforge").make_model()
+    grid = CheckGrid(np.logspace(4, 10, 4), np.logspace(0, 8, 3), margin=0.0)
+    found = {(f.process, f.variable): f.worst for f in jaco.check(model, grid, fd=False).extrapolation}
+    for c in ("H", "e-"):
+        for v in ("x_He+", "x_He++"):
+            assert found[(f"Collisional dissociation of H_2 by {c}", v)] > 1e100
+
+
+RT_FIELD = dict(rsol=1e-3, sigma_HI=3e-18, eps_HI=4.8e-12, hnu_EUV=20.0, T_rad=30.0, T_CMB=2.73, rho=2.3e-22,
+                Z_metals=0.014, gamma_eos=5 / 3.0, Z_d=1.0, **{"Δx": 3e18})  # host-filled parameters of the RT models
+
+
+@pytest.mark.slow
+@pytest.mark.parametrize("name", ["lancaster26", "nelson", "popsicle", "starforge", "starforge_ledger",
+                                  "starforge_ledger_db", "starforge_ledger_nochemheat", "starforge_legacy",
+                                  "starforge_legacy_RT", "starforge_legacy_RT_EUV", "starforge_noneq", "toy",
+                                  "wind_comparison"])
+def test_extrapolation_on_the_host_envelope(name):
+    """Over what the host hands the solver (T 1-1e10 K, n_Htot up to 1e16, budgets used up), the process rows that
+    extrapolate are reported. Not a failure yet: each finding awaits a decision (fit_input or accept_extrapolation)."""
+    params = RT_FIELD if name.startswith("starforge_legacy_RT") else None
+    report = jaco.check(import_module(f"jaco.models.{name}").make_model(), "envelope", params=params, name=name,
+                        fd=False)
+    print(report.summary(limit=200))
+    if report.unresolved:
+        pytest.xfail(f"{len(report.unresolved)} extrapolation findings not accepted")

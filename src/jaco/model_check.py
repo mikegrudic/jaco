@@ -1,7 +1,8 @@
 """check(model): evaluate every rate of a model, its partials in the solve variables and the model's outputs over a
 (T, n_Htot, composition) grid with the floating-point semantics of the generated C code, compare the symbolic Jacobian
 with finite differences, and flag undeclared symbols and non-finite values, so that a 0 * inf is found before the host
-code meets it.
+code meets it. It also reports process rows whose sensitivity to a solve variable is implausibly large, the signature of
+a fit extrapolated past its data (see check's extrapolation findings and jaco.fit_ranges).
 
     report = jaco.check(make_model())        # the standard grid; jaco.check(model, "quick") for a coarse one
     print(report.summary()); assert report.ok
@@ -24,10 +25,16 @@ from .numerics.interp import (InterpolantPrinter, interpolant_namespace, interp1
                               interp1d_const as _interp1d_const, table_function as _table_function)
 from .symbols import sanitize_symbols, sanitize_name
 
-__all__ = ["check", "CheckGrid", "CheckReport", "Finding"]
+__all__ = ["check", "CheckGrid", "CheckReport", "Finding", "Extrapolation"]
 
 FD_STEP = 1e-6  # finite-difference step, relative to the variable
 FD_ATOL = 1e-7  # absolute tolerance of a partial: this fraction of its row's gross magnitude per unit of the variable
+# A process row whose dimensionless sensitivity to a solve variable exceeds SENSITIVITY_MAX is flagged as a fit
+# evaluated past its data. Physics stays below: a Boltzmann factor gives E/kT (3e5 for E/k = 3e5 K at 1 K); the steepest
+# physical row over the envelope was 1.2e6 (a steady-state H- abundance at the H budget's end); the unclamped GA08 He
+# critical density gives 5e177.
+SENSITIVITY_MAX = 1e7
+SENSITIVITY_FLOOR = 1e-12  # rows below this fraction of their row's gross magnitude are not flagged
 
 
 # --------------------------------------------------------------------------- #
@@ -79,9 +86,9 @@ class CheckGrid:
     """Where check() evaluates a model: every combination of a temperature, a density and a composition.
 
     The compositions are built from the model's species bounds and budgets, with every budget left positive by a
-    relative margin of 1e-10 as the solver keeps it: all species at their floors; all at 1e-6 of their caps; each
-    species alone at its cap (fully ionized, fully molecular, ...); all at 30% of their caps, scaled into the budgets;
-    and n_random log-uniform draws scaled into the budgets.
+    relative margin (1e-10 by default, as the solver keeps it): all species at their floors; all at 1e-6 of their
+    caps; each species alone at its cap (fully ionized, fully molecular, ...); all at 30% of their caps, scaled into the
+    budgets; and n_random log-uniform draws scaled into the budgets.
 
     Parameters
     ----------
@@ -93,12 +100,14 @@ class CheckGrid:
         Time step [s] of the backward-Euler terms.
     seed: int
         Of the random compositions.
+    margin: float
+        Relative margin by which the compositions leave every budget positive.
     """
 
-    def __init__(self, T, n_Htot, n_random=0, dt=1e10, seed=0):
+    def __init__(self, T, n_Htot, n_random=0, dt=1e10, seed=0, margin=1e-10):
         self.T = np.asarray(T, dtype=float)
         self.n_Htot = np.asarray(n_Htot, dtype=float)
-        self.n_random, self.dt, self.seed = int(n_random), float(dt), seed
+        self.n_random, self.dt, self.seed, self.margin = int(n_random), float(dt), seed, float(margin)
 
     @classmethod
     def standard(cls):
@@ -107,6 +116,12 @@ class CheckGrid:
     @classmethod
     def quick(cls):
         return cls(np.logspace(np.log10(3.0), 9, 7), np.logspace(-3, 9, 4), n_random=0)
+
+    @classmethod
+    def envelope(cls):
+        """What the host hands the solver: T 1-1e10 K, n_Htot 1e-4-1e16 cm^-3, the systematic compositions with the
+        budgets used up exactly (an eliminated abundance at 0)"""
+        return cls(np.logspace(0, 10, 21), np.logspace(-4, 16, 11), n_random=0, margin=0.0)
 
 
 # --------------------------------------------------------------------------- #
@@ -133,6 +148,33 @@ class Finding:
 
 
 @dataclass
+class Extrapolation:
+    """A process row whose dimensionless sensitivity to a solve variable exceeds the threshold where the row is not
+    negligible (see check): at how many points, the worst sensitivity and its point. driver: the declared fitted input
+    (jaco.fit_ranges) through which most of the partial flows there, with its own sensitivity |dr/df| |f| / |r|, or
+    "undeclared" (also when the partial is in an abundance multiplying a coefficient that a declared input feeds).
+    accepted: the reason of an accept_extrapolation declaration for the process and variable, "" if none."""
+
+    process: str
+    row: str
+    variable: str
+    count: int
+    total: int
+    worst: float
+    example: dict = field(default_factory=dict)
+    driver: str = "undeclared"
+    driver_sensitivity: float = float("nan")
+    accepted: str = ""
+
+    def __str__(self):
+        ex = ", ".join(f"{k}={v:.4g}" for k, v in self.example.items())
+        drv = self.driver if np.isnan(self.driver_sensitivity) else f"{self.driver} ({self.driver_sensitivity:.3g})"
+        acc = f" [accepted: {self.accepted}]" if self.accepted else ""
+        return (f"process '{self.process}' row {self.row}: d/d{self.variable} sensitivity {self.worst:.3g} at "
+                f"{self.count}/{self.total} points, driver {drv}{acc} (e.g. {ex})")
+
+
+@dataclass
 class CheckReport:
     """The result of check(): ok if no undeclared symbols, no non-finite values or partials, and the symbolic
     Jacobian agrees with finite differences everywhere."""
@@ -144,10 +186,17 @@ class CheckReport:
     missing_values: list = field(default_factory=list)
     nonfinite: list = field(default_factory=list)
     jacobian: list = field(default_factory=list)
+    extrapolation: list = field(default_factory=list)
 
     @property
     def ok(self):
+        """No undeclared symbols, non-finite values or Jacobian errors; the extrapolation findings are separate"""
         return not (self.undeclared or self.missing_values or self.nonfinite or self.jacobian)
+
+    @property
+    def unresolved(self):
+        """The extrapolation findings without an accept_extrapolation declaration"""
+        return [f for f in self.extrapolation if not f.accepted]
 
     def summary(self, limit=20):
         lines = [f"jaco.check {self.name}: {'OK' if self.ok else 'PROBLEMS'} ({self.n_expressions} expressions at "
@@ -162,6 +211,12 @@ class CheckReport:
                 lines += [f"    {f}" for f in items[:limit]]
                 if len(items) > limit:
                     lines.append(f"    ... {len(items) - limit} more")
+        if self.extrapolation:
+            lines.append(f"  extrapolation (not part of OK): {len(self.extrapolation)} flagged, {len(self.unresolved)} "
+                         f"not accepted")
+            lines += [f"    {f}" for f in self.extrapolation[:limit]]
+            if len(self.extrapolation) > limit:
+                lines.append(f"    ... {len(self.extrapolation) - limit} more")
         return "\n".join(lines)
 
     __str__ = summary
@@ -211,7 +266,7 @@ def _compositions(meta, species_vars, params, grid):
     ceil = {v: m["ceiling"] for v, m in species_vars.items()}
     budgets = [(b["total"] if b["total_param"] is None else params[b["total_param"]],
                 [(t, w) for t, w in b["terms"]]) for b in meta["budgets"]]
-    margin = 1 - 1e-10
+    margin = 1 - grid.margin
 
     def cap(v):
         c = min(ceil[v], 1.0)
@@ -243,14 +298,14 @@ def _compositions(meta, species_vars, params, grid):
     return comps
 
 
-def check(model, grid="standard", params=None, rtol=1e-3, name=None):
+def check(model, grid="standard", params=None, rtol=1e-3, name=None, fd=True, sensitivity_max=SENSITIVITY_MAX):
     """Evaluate a model's rates, their partials, its outputs and its reduced system with the generated C code's
     floating-point semantics over grid, and compare the symbolic Jacobian with finite differences.
 
     Parameters
     ----------
     model: jaco.model.Model
-    grid: "standard", "quick" or CheckGrid
+    grid: "standard", "quick", "envelope" or CheckGrid
     params: dict, optional
         Parameter values (by their names in the expressions, e.g. "G_0"), overriding the declared defaults. The
         start-of-step values follow the state, u_initial = u(T, x), so that the backward-Euler terms vanish.
@@ -262,13 +317,24 @@ def check(model, grid="standard", params=None, rtol=1e-3, name=None):
         two steps (1e-6 and 1e-5 of the variable and of what its budgets leave).
     name: str, optional
         For the report.
+    fd: bool
+        Compare the partials with finite differences (the costly part); without, values and partials are checked for
+        non-finite numbers and extrapolation only.
+    sensitivity_max: float
+        Extrapolation threshold. A process row r is flagged where its dimensionless sensitivity to a solve variable
+        exceeds it while |r| is at least SENSITIVITY_FLOOR of its row's gross magnitude: |dr/dT| T / |r| for a
+        temperature, and |dr/dx| s / |r| / A for an abundance x, with s = |x| plus its floor (so a rate of mass-action
+        order m in x gives m) and A the round-off amplification of x's budgets near their ends (total / remainder),
+        for which a rate reading an eliminated abundance is that much more sensitive to x by construction (a
+        used-up budget counts as its eliminated abundance at the budget's smallest floor). |r| counts as at least
+        SENSITIVITY_FLOOR of its largest magnitude over the grid's compositions at the same (T, n_Htot).
 
     Returns
     -------
     CheckReport
     """
     if isinstance(grid, str):
-        grid = {"standard": CheckGrid.standard, "quick": CheckGrid.quick}[grid]()
+        grid = {"standard": CheckGrid.standard, "quick": CheckGrid.quick, "envelope": CheckGrid.envelope}[grid]()
     params = dict(params or {})
     name = name or repr(model)
     report = CheckReport(name, 0, 0)
@@ -287,12 +353,13 @@ def check(model, grid="standard", params=None, rtol=1e-3, name=None):
     u_sym = sp.Symbol("u")
 
     # every rate: the rows of the processes as assembled, reduced like the equations
-    rows = []
+    rows, row_of = [], []
     for p in model.subprocesses:
         for key, eq in p.network.items():
             e = sp.sympify(eq.rhs)
             if e != 0:
                 rows.append((f"process '{p.name}' row {key}", net._reduce_expression(e)))
+                row_of.append((p.name, key))
     outputs = [(f"output {n}", e) for n, e, _, _ in net._outputs]
     system = [(f"system row {sanitize_name(str(v))}", r) for v, r in zip(variables, rhs)]
 
@@ -449,6 +516,54 @@ def check(model, grid="standard", params=None, rtol=1e-3, name=None):
         with np.errstate(all="ignore"):
             cond = np.fmax(cond, np.where(val > 0, total / val, np.inf))
     part_index = {(what, j): k for k, (what, j, _) in enumerate(partials)}
+
+    def amplification(v):
+        """total / remainder of the budgets that hold v, at least 1; a remainder counts as at least the smallest
+        floor of the budget's abundances (a used-up budget is its eliminated abundance at that floor)"""
+        a = np.ones(npts)
+        for b in meta["budgets"]:
+            if any(t == sname[v] for t, _ in b["terms"]):
+                total = b["total"] if b["total_param"] is None else svalues[b["total_param"]]
+                val = total - sum(w * state[by_name[t]] for t, w in b["terms"])
+                least = min([species_vars[by_name[t]]["floor"] for t, _ in b["terms"]
+                             if species_vars[by_name[t]]["floor"] > 0] or [1e-20])
+                with np.errstate(all="ignore"):
+                    a = np.fmax(a, total / np.fmax(np.abs(val), least))
+        return a
+
+    # A rate is measured against its own scale at its (T, n): at least SENSITIVITY_FLOOR of its largest magnitude
+    # over the compositions there, so that one vanishing with a used-up abundance is not divided by ~0.
+    ncomp = len(comps)  # consecutive points share (T, n_Htot)
+    own = []
+    for k in range(len(rows)):
+        a = np.where(np.isfinite(base_main[k]), np.abs(base_main[k]), 0.0)
+        own.append(np.repeat(a.reshape(-1, ncomp).max(axis=1), ncomp) * SENSITIVITY_FLOOR)
+    flagged = []
+    for j in free:
+        v = variables[j]
+        if v in species_vars:
+            floor = species_vars[v]["floor"]
+            s = np.abs(state[v]) + (floor if floor > 0 else 1e-12 * species_vars[v]["scale"])
+            amp = amplification(v)
+        else:
+            s, amp = np.abs(state[v]), 1.0
+        for k, (what, _) in enumerate(rows):
+            if (what, j) not in part_index:
+                continue
+            r, d = base_main[k], base_part[part_index[(what, j)]]
+            with np.errstate(all="ignore"):
+                sens = np.abs(d) * s / (np.fmax(np.abs(r), own[k]) * amp)
+                bad = (np.isfinite(d) & np.isfinite(r) & (np.abs(r) > 0) & (sens > sensitivity_max)
+                       & (np.abs(r) >= SENSITIVITY_FLOOR * gross[row_keys[k]]))
+            if bad.any():
+                i = int(np.flatnonzero(bad)[np.argmax(np.where(np.isfinite(sens[bad]), sens[bad], 1e308))])
+                flagged.append((k, j, int(bad.sum()), float(sens[i]), i))
+    if flagged:
+        report.extrapolation = _extrapolation_findings(flagged, rows, row_of, variables, chain, evaluate, state, npts,
+                                                       base_main, all_args, tables, T, n, species_vars)
+    if not fd:
+        return report
+
     jac_bad = {}
     for j in free:
         v = variables[j]
@@ -512,3 +627,44 @@ def check(model, grid="standard", params=None, rtol=1e-3, name=None):
                     jac_bad[key] = Finding(what, quantity, int(bad.sum()), npts, worst, example(bad))
     report.jacobian = list(jac_bad.values())
     return report
+
+
+def _extrapolation_findings(flagged, rows, row_of, variables, chain, evaluate, state, npts, base_main, all_args,
+                            tables, T, n, species_vars):
+    """Extrapolation findings with their drivers: for each flagged (row k, variable j), the partial is split into the
+    contributions through each declared fitted input in the row (dr/df df/dv) and the rest, at the worst point"""
+    from .fit_ranges import REGISTRY, ACCEPTED, occurrences
+
+    records = list(REGISTRY)
+    out = []
+    for k, j, count, worst, i in flagged:
+        process, row = row_of[k]
+        v = variables[j]
+        e = rows[k][1]
+        nodes = occurrences(e, records)  # node -> label of the declared input
+        u = {node: sp.Dummy(f"u{m}") for m, node in enumerate(nodes)}
+        e_u = e.xreplace(u)
+        back = {d: node for node, d in u.items()}
+        terms = [chain(e_u, j).xreplace(back)]
+        terms += [(sp.diff(e_u, d).xreplace(back) * chain(node, j), sp.diff(e_u, d).xreplace(back) * node)
+                  for node, d in u.items()]
+        flat = [terms[0]] + [x for pair in terms[1:] for x in pair]
+        vals = _c_lambdify(all_args, [sanitize_symbols(x) for x in flat], tables)
+        (got,) = evaluate(state, [vals])
+        got = [float(g[i]) for g in got]
+        r = abs(base_main[k][i])
+        direct = abs(got[0])
+        contrib = [(abs(got[1 + 2 * m]), abs(got[2 + 2 * m]) / r if r else float("inf"), nodes[node])
+                   for m, node in enumerate(u)]
+        driver, dsens = "undeclared", float("nan")
+        if contrib:
+            c, sens_f, label = max(contrib, key=lambda t: t[0])
+            if c >= direct:
+                driver, dsens = label, sens_f
+        ex = {"T": float(T[i]), "n_Htot": float(n[i])}
+        ex.update({str(s): float(state[s][i]) for s in species_vars})
+        acc = ACCEPTED.get(process, {})
+        accepted = acc.get(str(v), acc.get("*", ""))
+        out.append(Extrapolation(process, str(row), str(v), count, npts, worst, ex, driver, dsens, accepted))
+    return out
+

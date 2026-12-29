@@ -15,6 +15,10 @@ The registry is global and filled when the code that builds an expression runs, 
 construction, so caching of either cannot hide a declaration. A model's declarations are those whose expressions it
 contains (ranges(model)); declarations with identical expressions cannot be told apart and are all listed.
 ``python -m jaco.fit_ranges <model>`` prints a model's declarations, and the generated header lists them in a comment.
+
+jaco.check reports process rows whose sensitivity to a solve variable is implausibly large, the signature of a fit
+extrapolated past its data. A finding is resolved by a fit_input limit or, where the steep dependence is physics, by
+accept_extrapolation(process, variables, reason=...) next to the process.
 """
 
 import sys
@@ -24,7 +28,7 @@ import sympy as sp
 
 from .math import logistic
 
-__all__ = ["FitRange", "fit_input", "regime_switch", "ranges", "REGISTRY"]
+__all__ = ["FitRange", "fit_input", "regime_switch", "ranges", "accept_extrapolation", "REGISTRY", "ACCEPTED"]
 
 def _number(v):
     if v is None:
@@ -369,6 +373,40 @@ def main(argv=None):
     args = parser.parse_args(argv)
     from jaco.fit_ranges import table as table_  # the module the models register in, not __main__
     print(table_(import_module(f"jaco.models.{args.model}").make_model(), args.model))
+
+
+# --------------------------------------------------------------------------- #
+# accepted extrapolation
+# --------------------------------------------------------------------------- #
+
+ACCEPTED = {}  # process name -> {variable name or "*": reason}
+
+
+def accept_extrapolation(process, variables="*", *, reason):
+    """Declare that jaco.check's extrapolation finding for a process is accepted: its steep dependence on variables
+    (a solve variable's name, e.g. "T" or "x_He+", a list of them, or "*" for all) is physics, not a fit extrapolated
+    past its data. Made in the model source next to the process."""
+    _check_text(process, reason)
+    for v in [variables] if isinstance(variables, str) else variables:
+        ACCEPTED.setdefault(process, {})[v] = reason
+
+
+def occurrences(expr, records=None):
+    """{subexpression: "input (source)"} of the declarations (by default all registered) found in expr"""
+    records = list(REGISTRY) if records is None else records
+    find = _Finder(records)
+    out, seen, stack = {}, set(), [sp.sympify(expr)]
+    while stack:
+        e = stack.pop()
+        if e in seen:
+            continue
+        seen.add(e)
+        got = find._direct(e)
+        if got:
+            r = records[min(got)]
+            out[e] = f"{r.input} ({r.source})"
+        stack.extend(e.args)
+    return out
 
 
 if __name__ == "__main__":
