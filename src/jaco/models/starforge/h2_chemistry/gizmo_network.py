@@ -45,7 +45,8 @@ def dissociation_rates():
     f_v0 = 1 / (1 + n_ncrit)
 
     # Savin+04 (GA08 A1-7), frozen below 100 K where the fit turns negative
-    lnTf = sp.log(fit_input(T, lo=100.0, source="Savin et al. 2004", reason="the fit turns negative below 76 K"))
+    lnTf = sp.log(fit_input(T, lo=100.0, source="Savin et al. 2004", reason="the fit turns negative below 76 K",
+                            valid=(100.0, 3e4)))
     k_Hp = (-3.3232183e-7 + 3.3735382e-7 * lnTf - 1.4491368e-7 * lnTf**2 + 3.4172805e-8 * lnTf**3
             - 4.7813720e-9 * lnTf**4 + 3.9731542e-10 * lnTf**5 - 1.8171411e-11 * lnTf**6
             + 3.5311932e-13 * lnTf**7) * sp.exp(-21237.15 / T)

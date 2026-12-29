@@ -57,7 +57,7 @@ def H2_collisional_dissociation(collider, isotopologue="H_2", chemical_heat=True
         case "H+":
             # Savin+04 fit, frozen below 100 K: it turns negative below 76 K, where the rate is < 1e-100 anyway
             ln_T_fit = sp.ln(fit_input(T, lo=100.0, source="Savin et al. 2004",
-                                       reason="the fit turns negative below 76 K"))
+                                       reason="the fit turns negative below 76 K", valid=(100.0, 3e4)))
             k = (
                 -3.3232183e-7
                 + 3.3735382e-7 * ln_T_fit
