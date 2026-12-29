@@ -34,6 +34,7 @@ from dataclasses import dataclass
 from importlib.resources import files
 import numpy as np
 import sympy as sp
+from jaco.fit_ranges import fit_input
 from jaco.processes import ThermalTerm
 from jaco.symbols import n_, x_, boltzmann_cgs
 from .symbols import T, T_cmb, n_Htot, lowtemp_truncation
@@ -107,7 +108,8 @@ def _fit(form, c):
         case "quadpow":
             return (c[0] + c[1] * T + c[2] * T**2) * T ** c[3]
         case "lnpoly":
-            T_fit = sp.Min(T, LNPOLY_T_MAX)
+            T_fit = fit_input(T, hi=LNPOLY_T_MAX, source="Glover & Jappsen 2007 table 6 (form lnpoly)",
+                              reason="the quartic in ln T runs away above")
             lnT = sp.log(T_fit)
             # Horner form: written as a sum, sympy turns exp(c_k ln T) into T^c_k, which overflows (T^228)
             poly = c[-1]

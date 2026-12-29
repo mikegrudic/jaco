@@ -7,6 +7,7 @@ d(k_0^f_0)/dT = k_0^f_0 (f_0' ln k_0 + ...) then becomes 0 * inf = nan.
 
 from ..symbols import T, log_T, x_, n_Htot
 from .chemical_heat import dissociation_heat
+from jaco.fit_ranges import fit_input
 from jaco.processes import Reaction
 import sympy as sp
 
@@ -43,7 +44,9 @@ def H2_collisional_dissociation(collider, isotopologue="H_2", chemical_heat=True
     # and makes the solver's Jacobian singular. It is evaluated at min(T, T_NCR_HE_MAX), above which H2 does not survive.
     inv_ncr_H = sp.exp(-LN10 * (3.0 - 0.416 * logT4 - 0.327 * logT4 * logT4))
     inv_ncr_H2 = sp.exp(-LN10 * (4.845 - 1.3 * logT4 + 1.62 * logT4 * logT4))
-    inv_ncr_He = sp.exp(-LN10 * 5.0792 * (1.0 - 1.23e-5 * (sp.Min(T, T_NCR_HE_MAX) - 2000.0)))
+    T_He = fit_input(T, hi=T_NCR_HE_MAX, source="Dove et al. 1987 via GA08 eq. 17",
+                     reason="no stated range; grows as 10^(6.2e-5 T); H2 does not survive above 1e5 K")
+    inv_ncr_He = sp.exp(-LN10 * 5.0792 * (1.0 - 1.23e-5 * (T_He - 2000.0)))
     n_ncrit = n_Htot * (x_("H") * inv_ncr_H + x_("H_2") * inv_ncr_H2 + x_("He") * inv_ncr_He)
     if isotopologue == "HD":
         n_ncrit /= 100  # GA08 2.1.7 - HD gets a 100x higher ncrit
@@ -53,7 +56,8 @@ def H2_collisional_dissociation(collider, isotopologue="H_2", chemical_heat=True
     match collider:
         case "H+":
             # Savin+04 fit, frozen below 100 K: it turns negative below 76 K, where the rate is < 1e-100 anyway
-            ln_T_fit = sp.ln(sp.Max(T, 100.0))
+            ln_T_fit = sp.ln(fit_input(T, lo=100.0, source="Savin et al. 2004",
+                                       reason="the fit turns negative below 76 K"))
             k = (
                 -3.3232183e-7
                 + 3.3735382e-7 * ln_T_fit

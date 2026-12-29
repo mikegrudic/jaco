@@ -1,5 +1,6 @@
 """Implementation of line cooling for various species"""
 
+from jaco.fit_ranges import fit_input
 from jaco.processes import ThermalTerm
 import sympy as sp
 from .symbols import T, n_Htot, n_, log_T, x_, cmb_bath_factor, lowtemp_truncation
@@ -20,8 +21,11 @@ def lambda_H2_thin(collider):
     badly at higher T (rate collapses, derivative changes sign). H2 is physically
     dissociated at T > 10,000 K, so we cap log_T at 4 here. Above that, the rate is
     frozen at its T=10,000 K value, which is a conservative upper bound on H2 cooling."""
-    log_T_capped = sp.Min(log_T, 4.0)
-    q = sp.Min(log_T_capped - 3.0, 2.0)
+    source = "Glover & Abel 2008 H2 thin cooling fits"
+    log_T_capped = fit_input(log_T, hi=4.0, label="log10 T", source=source,
+                             reason="the fits extrapolate badly above 1e4 K; H2 is dissociated there")
+    q = fit_input(log_T_capped - 3.0, hi=2.0, label="log10(T / 1e3 K)", source=source,
+                  reason="inactive under the log T <= 4 limit")
     match collider:
         case "H":
             return 10 ** (-103.0 + 97.59 * log_T_capped - 48.05 * log_T_capped**2 + 10.8 * log_T_capped**3 - 0.9032 * log_T_capped**4)
@@ -76,7 +80,8 @@ def lambda_H2_thin(collider):
 
 def Lambda_H2_LTE_per_molecule():
     """HM79 Eqs. 6.37-6.38: H2 cooling per molecule in LTE (erg s^-1), the super-critical limit"""
-    T3 = sp.Min(T / 1e3, 10.0)
+    T3 = fit_input(T / 1e3, hi=10.0, label="T / 1e3 K", source="Hollenbach & McKee 1979 eqs. 6.37-6.38",
+                   reason="none given")
     return (
         6.7e-19 * sp.exp(-5.86 / T3)
         + 1.6e-18 * sp.exp(-11.7 / T3)
@@ -98,7 +103,8 @@ def Lambda_HD_thin():
 def Lambda_HD_LTE_per_molecule():
     """HD cooling per molecule in LTE (erg s^-1): Coppola, Lodi & Tennyson 2011's fit, as grackle carries it, valid
     from 10 K to 3e4 K (clamped outside), rotational and vibrational levels"""
-    log_T_c = sp.log(sp.Min(sp.Max(T, 10.0), 3.0e4)) / sp.log(10)
+    log_T_c = sp.log(fit_input(T, 10.0, 3.0e4, source="Coppola, Lodi & Tennyson 2011", reason="the fit's range",
+                               valid=(10.0, 3.0e4))) / sp.log(10)
     return 10 ** sp.Min(-55.5725 + 56.649 * log_T_c - 37.9102 * log_T_c**2 + 12.698 * log_T_c**3
                         - 2.02424 * log_T_c**4 + 0.122393 * log_T_c**5, 0)
 

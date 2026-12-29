@@ -40,7 +40,7 @@ from jaco.processes.ionization import collisional_ionization_rates
 from jaco.processes.recombination import Recombination, gasphase_recombination_rates, mean_kinetic_energy
 from jaco.symbols import table_interp_2d, n_, x_
 from jaco.data import SolarAbundances
-from jaco.math import logistic
+from jaco.fit_ranges import regime_switch
 from .symbols import T, n_Htot, X_H, MASS_NUMBER, gizmo_abundance_ratio, dx
 from .metal_line_cooling import METAL_SPECIES, ELEMENT_CARRIERS, low_T_taper, cmb_corrected
 from .gizmo_lowtemp import carbon_cooling, H2_cooling
@@ -89,7 +89,9 @@ def refractory_gas_share():
     """COOL_TABLE_REFRACTORY_GASFRAC: the gas-phase share of Mg, Si, Ca and Fe, f_refractory below 1e5 K (grains hold
     the rest) and 1 above. GIZMO's step is blended over ~0.01 dex, as metal_electrons._switch does, so that the net
     heating stays continuous: at the step it can change sign without a root, which no solver tier accepts"""
-    return f_refractory + (1 - f_refractory) * logistic(sp.log(T / 1e5) / (0.01 * np.log(10)))
+    return f_refractory + (1 - f_refractory) * regime_switch(
+        sp.log(T / 1e5) / (0.01 * np.log(10)), input="T", at=1e5, width="0.01 dex",
+        source="GIZMO's COOL_TABLE_REFRACTORY_GASFRAC", reason="grains hold the refractory metals below 1e5 K")
 
 
 def table_rate_per_ne_nH():

@@ -19,6 +19,7 @@ zone's root, which GIZMO's walk reaches from the other side. Smoothing wide enou
 
 import numpy as np
 import sympy as sp
+from jaco.fit_ranges import fit_input
 from jaco.symbols import piecewise_linear, x_
 from .symbols import T
 
@@ -121,7 +122,8 @@ def ir_gas_opacity(T_r, T_d, absorption=True):
     tg = (T_g / 1.3e4) ** 2
     x_Hminus = 4e-10 * T_g * x_e * x_H0 / ((1 + x_Hp * 300 + x_e * 1000 * tg / (1 + tg) + 4e-17) * (1 + T_g / 3e4))
     k_bf = 4.2e7 * (8760 / T_r) ** 1.5 * sp.exp(-sp.Min(8760 / T_r, 40))
-    phi = sp.Min(T_g / 5040, 2)
+    phi = fit_input(T_g / 5040, hi=2, label="T_g / 5040 K", source="GIZMO's rt_kappa_adaptive_IR_band (H- free-free)",
+                    reason="as GIZMO")
     k_ff = 1.9e6 * (8760 / T_r) ** 2 * sp.exp(-sp.Min(8760 / T_r, 40)) * (0.6 - 2.5 * sp.sqrt(phi) + 2.5 * phi
                                                                          + 2.7 * phi * sp.sqrt(phi))
     kappa = k_molecular + k_kramers + x_Hminus * (k_bf + k_ff) + k_rayleigh

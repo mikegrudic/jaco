@@ -6,6 +6,7 @@ terms of psi = G sqrt(T) / n_e with G the FUV field in Habing units; the fit hol
 """
 
 import sympy as sp
+from jaco.fit_ranges import fit_input
 from jaco.processes import Reaction
 from jaco.symbols import n_
 from .symbols import T, G_0, Z_dust, f_dust, n_Htot, x_, dust_sputtering_truncation
@@ -28,7 +29,10 @@ coeffs = {  # fit parameters from 2001ApJ...563..842W
 
 def grain_charge_psi(x_e, n_H=n_Htot):
     """GIZMO's grain_charge_psi: G0 sqrt(T) / n_e, plus 50 to keep it finite in shielded gas (Kim+2023)"""
-    return G_0 * sp.sqrt(T) / (n_H * x_e) + 50
+    return fit_input(G_0 * sp.sqrt(T) / (n_H * x_e), 50, form="offset", label="psi",
+                     source="Weingartner & Draine 2001 eq. 8; offset as Kim et al. 2023",
+                     reason="keeps psi near the fit's range in shielded gas",
+                     valid={"psi": (1e2, 1e6), "T": (10.0, 1e3)})
 
 
 def alpha_grain(ion, x_e, n_H=n_Htot):

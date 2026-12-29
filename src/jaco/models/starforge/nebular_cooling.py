@@ -12,7 +12,7 @@ explicit photoionization; GIZMO applies this term only under RT_CHEM_PHOTOION.
 """
 
 import sympy as sp
-from jaco.math import logistic
+from jaco.fit_ranges import fit_input, regime_switch
 from jaco.symbols import n_
 from jaco.processes import collisional_thermal_term
 from .symbols import T, Z_dust
@@ -27,14 +27,17 @@ T_NEB_MIN, T_NEB_MAX = 2.0e3, 5.0e4
 
 def nebular_cooling_coefficient(T=T, n_e=n_("e-")):
     """Kim+23 Eq. 47 cooling coefficient in erg cm^3 s^-1 (per n_e n_H+), at solar metallicity."""
-    T4 = sp.Min(sp.Max(T, T_NEB_MIN), T_NEB_MAX) / 1.0e4
+    T4 = fit_input(T, T_NEB_MIN, T_NEB_MAX, source="Kim et al. 2023 eq. 47",
+                   reason="GIZMO evaluates the fit only for 2e3 < T < 5e4 K") / 1.0e4
     lnT4 = sp.log(T4)
     log10_fneb = 0.692 + lnT4 * (-0.586 + lnT4 * (0.816 + lnT4 * (-0.505 + lnT4 * (0.118 + lnT4 * (0.00766 - 0.00508 * lnT4)))))
     # collisional de-excitation; the 1e-20 cm^-3 floor only guards the derivative at n_e = 0
     deexcitation = 1 + 0.12 * ((n_e + 1.0e-20) / 100) ** (0.38 - 0.12 * lnT4)
     # (1 - S): sigmoid handoff to the CIE metal tables over 2e4-3.5e4 K
-    cie_taper = logistic(-10 * (T - 2.75e4) / 1.5e4)
-    lower_edge = logistic((sp.log(T, 10) - sp.log(T_NEB_MIN, 10)) / 0.01)
+    cie_taper = regime_switch(-10 * (T - 2.75e4) / 1.5e4, input="T", at=2.75e4, width=1.5e3, source="Kim et al. 2023",
+                              reason="hands over to the CIE metal tables")
+    lower_edge = regime_switch((sp.log(T, 10) - sp.log(T_NEB_MIN, 10)) / 0.01, input="T", at=T_NEB_MIN,
+                               width="0.01 dex", source="GIZMO", reason="the fit's lower edge, blended")
     return 3.68e-23 * sp.exp(-3.86 / T4) / sp.sqrt(T4) * 10**log10_fneb / deexcitation * cie_taper * lower_edge
 
 

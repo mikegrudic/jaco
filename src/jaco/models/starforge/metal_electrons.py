@@ -10,6 +10,7 @@ and its column in g cm^-2 is m_p N_H."""
 
 import numpy as np
 import sympy as sp
+from jaco.fit_ranges import regime_switch
 from jaco.math import logistic
 from .symbols import (T, n_Htot, G_0, NH, Z_dust, f_dust, x_, gizmo_abundance_ratio, cosmicray_ionization_rate_H,
                       SolarAbundances)
@@ -60,11 +61,13 @@ def Cplus_newton_step(x_e_other, y, n_H=n_Htot):
     return g.subs(xe, x_e_other + y), 1 - sp.diff(g, xe).subs(xe, x_e_other + y) * y
 
 
-def _switch(a, b, log_ratio):
+def _switch(a, b, log_ratio, ratio):
     """b where log_ratio > 0 and a where it is < 0, blended over ~0.01 dex so the Newton residual stays continuous
-    (GIZMO switches regimes discontinuously, by up to ~35%)"""
+    (GIZMO switches regimes discontinuously, by up to ~35%); ratio names exp(log_ratio) for the registry"""
     u = log_ratio / (0.01 * np.log(10))
-    return logistic(-u) * a + logistic(u) * b  # not a + w (b - a): the unselected branch can be huge
+    w = regime_switch(u, input=ratio, at=1.0, width="0.01 dex",
+                      source="GIZMO's return_electron_fraction_from_heavy_ions", reason="its regime boundary", depth=2)
+    return logistic(-u) * a + w * b  # not a + w (b - a): the unselected branch can be huge
 
 
 def heavy_ion_electrons():
@@ -91,15 +94,16 @@ def heavy_ion_electrons():
     to_per_H = 1 / (XH * mu_eff * n_eff)
     # innermost first: dust-dominated recombination, by grain charge regime
     x = _switch(zeta / (k_eg_00 * sp.exp(psi_small) * ngr) * to_per_H, zeta / (k_eg_00 * sp.exp(psi_mid) * ngr) * to_per_H,
-                sp.log(alpha / alpha_min))
-    x = _switch(zeta / (k_eg_00 * ngr) * to_per_H, x, sp.log(alpha / 1e-4))
-    x = _switch(x, zeta / (k_eg_0 * ngr) * to_per_H, sp.log(alpha / alpha_max))
+                sp.log(alpha / alpha_min), "alpha / alpha_min")
+    x = _switch(zeta / (k_eg_00 * ngr) * to_per_H, x, sp.log(alpha / 1e-4), "alpha / 1e-4")
+    x = _switch(x, zeta / (k_eg_0 * ngr) * to_per_H, sp.log(alpha / alpha_max), "alpha / alpha_max")
     # gas-phase recombination at low density, interpolated to the dust regime
     x = _switch(0.5 * (sp.sqrt(4 * n_crit / n_eff + 1) - 1) * (k_eg_0 * ngr) / (k_ei * XH * mu_eff), x,
-                sp.log(n_eff / (100 * n_crit)))
-    x = _switch(sp.sqrt(zeta / (k_ei * n_eff)) / (XH * mu_eff), x, sp.log(n_eff / (0.01 * n_crit)))
+                sp.log(n_eff / (100 * n_crit)), "n_eff / (100 n_crit)")
+    x = _switch(sp.sqrt(zeta / (k_ei * n_eff)) / (XH * mu_eff), x, sp.log(n_eff / (0.01 * n_crit)),
+                "n_eff / (0.01 n_crit)")
     # highly ionized: negligible
-    x = _switch(x, n_ion_max, sp.log(x_e_ions / 0.01))
+    x = _switch(x, n_ion_max, sp.log(x_e_ions / 0.01), "x_e,ions / 0.01")
     return sp.Min(n_ion_max, x)
 
 
