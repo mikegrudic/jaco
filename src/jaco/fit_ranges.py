@@ -14,6 +14,7 @@ limit need not match.
 The registry is global and filled when the code that builds an expression runs, whether at import or at model
 construction, so caching of either cannot hide a declaration. A model's declarations are those whose expressions it
 contains (ranges(model)); declarations with identical expressions cannot be told apart and are all listed.
+``python -m jaco.fit_ranges <model>`` prints a model's declarations, and the generated header lists them in a comment.
 """
 
 import sys
@@ -313,3 +314,62 @@ def ranges(model, grouped=True, through_intermediates=False):
             w.update(where)
     return [Declared(r, tuple(sorted(sites)), tuple(sorted(w))) for r, (sites, w) in out.items()]
 
+
+# --------------------------------------------------------------------------- #
+# tables
+# --------------------------------------------------------------------------- #
+
+def _sorted(declared):
+    """In an order that does not depend on what else was imported"""
+    return sorted(declared, key=lambda d: (d.range.input, d.range.form, _fmt(d.range.lo), _fmt(d.range.hi),
+                                           _fmt(d.range.at), d.range.source, d.range.reason))
+
+
+def _processes(where):
+    procs = [w.removeprefix("process ").strip("'") for w in where if w.startswith("process ")]
+    return procs or list(where)
+
+
+def table(model, name=None):
+    """The model's declarations as text, one block per declaration"""
+    declared = _sorted(ranges(model))
+    lines = [f"jaco fit ranges of {name or repr(model)}: {len(declared)} declarations"]
+    for d in declared:
+        r = d.range
+        lines.append(f"\n{r.input}: {r.applied()}    [{r.source}]")
+        lines.append(f"    reason: {r.reason}")
+        if r.valid:
+            lines.append(f"    stated range: {r.stated()}; not enforced: {', '.join(r.unenforced()) or '-'}")
+        where = _processes(d.where)
+        lines.append(f"    in: {'; '.join(where[:6])}" + (f" (+{len(where) - 6} more)" if len(where) > 6 else ""))
+        lines.append(f"    declared at: {', '.join(d.sites)}")
+    return "\n".join(lines)
+
+
+def header_comment(model):
+    """C comment lines listing the model's declarations, for the generated header ("" if it has none)"""
+    declared = _sorted(ranges(model))
+    if not declared:
+        return ""
+    lines = ["// jaco fit ranges: fitted inputs limited where their fits are evaluated, and blended regime switches",
+             "// (python -m jaco.fit_ranges <model>; input, applied limit: source; reason; the source's stated range)"]
+    for d in declared:
+        r = d.range
+        stated = f"; stated range {r.stated()}" if r.valid else ""
+        lines.append(f"//   {r.input} {r.applied()}: {r.source}; {r.reason}{stated}")
+    return "\n".join(lines) + "\n"
+
+
+def main(argv=None):
+    import argparse
+    from importlib import import_module
+
+    parser = argparse.ArgumentParser(description="List a jaco model's declared fit ranges")
+    parser.add_argument("model", help="model name, i.e. a module jaco.models.<model> (e.g. starforge)")
+    args = parser.parse_args(argv)
+    from jaco.fit_ranges import table as table_  # the module the models register in, not __main__
+    print(table_(import_module(f"jaco.models.{args.model}").make_model(), args.model))
+
+
+if __name__ == "__main__":
+    main()

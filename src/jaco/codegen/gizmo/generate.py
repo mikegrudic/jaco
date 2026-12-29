@@ -267,6 +267,8 @@ def generate_funcjac_code(
     out(func_name + source_ext, code)
     if "header" in result:
         header = result["header"]
+        from ...fit_ranges import header_comment
+        header = header.replace("#pragma once\n", "#pragma once\n" + header_comment(system), 1)
         if model_name:
             macros = ["JACO_MODEL_" + re.sub(r"\W", "_", model_name).upper(),
                       "JACO_FAMILY_" + re.sub(r"\W", "_", model_family or model_name).upper()]

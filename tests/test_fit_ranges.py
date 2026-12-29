@@ -57,6 +57,14 @@ def test_an_offset_does_not_enforce_the_stated_range():
     assert psi.unenforced() == ["psi >= 100", "psi <= 1e+06", "T >= 10", "T <= 1000"]
 
 
+def test_starforge_declares_the_he_critical_density_limit():
+    starforge = import_module("jaco.models.starforge")
+    (he,) = [d for d in ranges(starforge.make_model()) if d.range.source.startswith("Dove et al. 1987")]
+    assert (he.range.input, he.range.form, he.range.lo, he.range.hi) == ("T", "clamp", None, 1e5)
+    assert "process 'Collisional dissociation of H_2 by He'" in he.where
+    assert he.sites == ("jaco.models.starforge.h2_chemistry.collisional_dissociation.H2_collisional_dissociation",)
+
+
 def test_a_limit_is_not_found_inside_another_declarations_limit():
     """popsicle's Savin et al. 2004 fit is clamped to [100, 3e4] K; starforge's T >= 100 K clamp of the same fit, the
     same Max(T, 100), is part of that clamp and not a declaration of popsicle's"""
@@ -64,6 +72,22 @@ def test_a_limit_is_not_found_inside_another_declarations_limit():
     popsicle = ranges(import_module("jaco.models.popsicle").make_model())
     savin = [d.range for d in popsicle if d.range.source == "Savin et al. 2004"]
     assert [(r.lo, r.hi) for r in savin] == [(100.0, 3e4)]
+
+
+@pytest.mark.parametrize("name", MODELS)
+def test_cli_lists_the_model(name, capsys):
+    from jaco.fit_ranges import main
+    main([name])
+    assert capsys.readouterr().out.startswith(f"jaco fit ranges of {name}:")
+
+
+def test_the_header_comment_lists_the_declarations():
+    from jaco.fit_ranges import header_comment
+    text = header_comment(import_module("jaco.models.starforge").make_model())
+    assert text.startswith("// ") and text.endswith("\n") and all(line.startswith("//") for line in text.splitlines())
+    assert "//   T <= 100000: Dove et al. 1987 via GA08 eq. 17;" in text
+    assert "stated range psi 100..1e+06; T 10..1000" in text
+    assert header_comment(import_module("jaco.models.toy").make_model()) == ""
 
 
 def test_every_declaration_is_found_in_a_model():
