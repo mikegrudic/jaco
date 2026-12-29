@@ -192,6 +192,8 @@ def test_the_unclamped_he_critical_density_is_flagged(monkeypatch):
             assert found[(f"Collisional dissociation of H_2 by {c}", v)] > 1e100
 
 
+EXTRAPOLATING = {"popsicle": "H2 collisional dissociation: the H critical-density fit evaluated past its range"}
+NONFINITE_AT_EDGES = {"starforge_legacy", "starforge_legacy_RT", "starforge_legacy_RT_EUV", "popsicle"}
 RT_FIELD = dict(rsol=1e-3, sigma_HI=3e-18, eps_HI=4.8e-12, hnu_EUV=20.0, T_rad=30.0, T_CMB=2.73, rho=2.3e-22,
                 Z_metals=0.014, gamma_eos=5 / 3.0, Z_d=1.0, **{"Δx": 3e18})  # host-filled parameters of the RT models
 
@@ -202,11 +204,15 @@ RT_FIELD = dict(rsol=1e-3, sigma_HI=3e-18, eps_HI=4.8e-12, hnu_EUV=20.0, T_rad=3
                                   "starforge_legacy_RT", "starforge_legacy_RT_EUV", "starforge_noneq", "toy",
                                   "wind_comparison"])
 def test_extrapolation_on_the_host_envelope(name):
-    """Over what the host hands the solver (T 1-1e10 K, n_Htot up to 1e16, budgets used up), the process rows that
-    extrapolate are reported. Not a failure yet: each finding awaits a decision (fit_input or accept_extrapolation)."""
+    """Over what the host hands the solver (T 1-1e10 K, n_Htot up to 1e16, budgets used up), no process row
+    extrapolates a fit unless accepted, and every value and partial is finite."""
     params = RT_FIELD if name.startswith("starforge_legacy_RT") else None
     report = jaco.check(import_module(f"jaco.models.{name}").make_model(), "envelope", params=params, name=name,
                         fd=False)
     print(report.summary(limit=200))
-    if report.unresolved:
-        pytest.xfail(f"{len(report.unresolved)} extrapolation findings not accepted")
+    if report.unresolved and name in EXTRAPOLATING:
+        pytest.xfail(EXTRAPOLATING[name])
+    assert not report.unresolved, report.summary()
+    if report.nonfinite and name in NONFINITE_AT_EDGES:
+        pytest.xfail("non-finite H2 cooling partials at T = 1 K, popsicle HD cooling at x_H = 0: mikegrudic/jaco#94")
+    assert not report.nonfinite, report.summary()
