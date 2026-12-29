@@ -82,10 +82,13 @@ def _ln_k_martin():
 
 
 def _density_weight():
-    """n/n_cr / (1 + n/n_cr) with Glover & Jappsen 2007's n_cr from the H and H2 critical densities (Lepp & Shull 1983,
-    Shapiro & Kang 1987), the weight of the high-density limit"""
+    """n/n_cr / (1 + n/n_cr) with Glover & Jappsen 2007's n_cr from the H and H2 critical densities (Lepp & Shull 1983
+    lowered 1 dex, Shapiro & Kang 1987), the weight of the high-density limit"""
     logT4 = log_T - 4.0
-    inv_ncr = (x_("H") * sp.exp(-LN10 * (3.0 - 0.416 * logT4 - 0.327 * logT4**2))
+    T_H = fit_input(T, 2e3, 1e5, source="Lepp & Shull 1983 eq. 6", valid=(2e3, 1e5),
+                    reason="the fit's range; past 1e5 K n_cr,H falls without bound (5e-12 cm^-3 at 1e10 K)")
+    logT4_H = sp.log(T_H, 10.0) - 4.0
+    inv_ncr = (x_("H") * sp.exp(-LN10 * (3.0 - 0.416 * logT4_H - 0.327 * logT4_H**2))
                + x_("H_2") * sp.exp(-LN10 * (4.845 - 1.3 * logT4 + 1.62 * logT4**2)))
     r = n_Htot * inv_ncr
     return r / (1 + r)
