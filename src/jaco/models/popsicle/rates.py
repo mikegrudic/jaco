@@ -76,7 +76,10 @@ _K_CID = [(-178.4239, -68.42243, 43.20243, -4.633167, 69.70086, 40870.38, -23705
 
 
 def _ln_k_martin():
-    lg = [c1 + c2 * log_T + c3 * log_T**2 + c4 * log_T**3 + c5 * sp.log(1 + c6 / T, 10) + c7 / T
+    T_M = fit_input(T, hi=4.5e4, source="Martin, Schwarz & Mandy 1996 appendix A", valid=(450.0, 4.5e4),
+                    reason="the master equation's range; past it the cubic in log T falls (1e-15 cm^3 s^-1 at 1e6 K)")
+    lT = sp.log(T_M, 10.0)
+    lg = [c1 + c2 * lT + c3 * lT**2 + c4 * lT**3 + c5 * sp.log(1 + c6 / T_M, 10) + c7 / T_M
           for c1, c2, c3, c4, c5, c6, c7 in _K_CID]
     return _logaddexp(LN10 * lg[0], LN10 * lg[1])
 
