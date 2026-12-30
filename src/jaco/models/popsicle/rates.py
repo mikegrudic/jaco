@@ -4,6 +4,7 @@ network's reaction indices. T in K."""
 
 import numpy as np
 import sympy as sp
+from jaco.fit_ranges import fit_input
 from ..starforge.symbols import T, log_T, n_Htot, x_
 from ..starforge.h2_chemistry.associative_detachment import k2_new as k10_kreckel
 
@@ -14,7 +15,8 @@ T_eV = T / 11604.5
 lnTe = sp.log(T_eV)
 
 # 9: H + e- -> H- + photon (de Jong 1972)
-k9 = 1.4e-18 * T**0.928 * sp.exp(-sp.Min(T, 5e5) / 16200.0)  # exp held below 1e-13 above 5e5 K
+k9 = 1.4e-18 * T**0.928 * sp.exp(-fit_input(T, hi=5e5, source="de Jong 1972",
+                                             reason="exp held at its 5e5 K value (4e-14), not underflowing") / 16200.0)
 # 10: H- + H -> H2 + e- (Kreckel et al. 2010)
 k10 = k10_kreckel
 # 21: H- + H+ -> 2H (Stenrup et al. 2009); clamped at 0 where the fit turns negative
@@ -27,7 +29,7 @@ k11 = sp.Piecewise((2.10e-20 * (T / 30.0) ** -0.15, T < 30),
 # 13: H2+ + H -> H2 + H+
 k13 = 6.4e-10
 # 14: H2 + H+ -> H2+ + H (Savin et al. 2004), 100 K <= T <= 3e4 K
-_lnTs = sp.log(sp.Min(sp.Max(T, 100.0), 3e4))
+_lnTs = sp.log(fit_input(T, 100.0, 3e4, source="Savin et al. 2004", reason="the fit's range", valid=(100.0, 3e4)))
 k14 = sp.Max(-3.3232183e-7 + 3.3735382e-7 * _lnTs - 1.4491368e-7 * _lnTs**2 + 3.4172805e-8 * _lnTs**3
              - 4.7813728e-9 * _lnTs**4 + 3.9731542e-10 * _lnTs**5 - 1.8171411e-11 * _lnTs**6
              + 3.5311932e-13 * _lnTs**7, 0) * sp.exp(-21237.15 / T)
@@ -36,7 +38,7 @@ k15 = 35.5 * T**-2.28 * sp.exp(-46707.0 / T)
 # 16: H2 + e- -> 2H + e- (Mitchell & Deveau 1983)
 k16 = 4.38e-10 * sp.exp(-102000.0 / T) * T**0.35
 # 23: H2+ + e- -> 2H (Coppola et al. 2011), zero above 23642.7 K
-_Tc = sp.Min(T, 23642.692081)
+_Tc = fit_input(T, hi=23642.692081, source="Coppola et al. 2011", reason="the fit's root: negative above")
 k23 = sp.Max(1e6 * (4.2278e-14 - 2.3088e-17 * _Tc + 7.3428e-21 * _Tc**2 - 7.5474e-25 * _Tc**3
                     + 3.3468e-29 * _Tc**4 - 5.528e-34 * _Tc**5), 0)
 # 153: H2+ + H2 -> H3+ + H; 162, 163: H3+ + e- -> H2 + H, 3H (Glover et al. 2010)

@@ -9,6 +9,7 @@ when only the CO column is at its lower edge. The reaction rate applies dust att
 
 import numpy as np
 import sympy as sp
+from jaco.fit_ranges import fit_input
 
 LOG_N_CO = np.array([0.0, 13, 14, 15, 16, 17, 18, 19])
 LOG_N_H2 = np.array([0.0, 19, 20, 21, 22, 23])
@@ -50,6 +51,8 @@ def _hat(y, nodes, i):
 def co_shielding(N_CO, N_H2):
     """Theta[N(CO), N(H_2)] of van Dishoeck & Black (1988) Table 5 for column densities (cm^-2, expressions)"""
     x = _log10(sp.Max(N_CO, 1))
-    y = sp.Min(sp.Max(_log10(sp.Max(N_H2, 1)), float(LOG_N_H2[0])), float(LOG_N_H2[-1]))
+    y = fit_input(_log10(sp.Max(N_H2, 1)), float(LOG_N_H2[0]), float(LOG_N_H2[-1]), label="log10 N(H2)",
+                  source="van Dishoeck & Black 1988 table 5", reason="the table's range",
+                  valid=(float(LOG_N_H2[0]), float(LOG_N_H2[-1])))
     rows = [_interp1(x, LOG_N_CO, np.log(THETA[i])) for i in range(len(LOG_N_H2))]
     return sp.exp(sum(_hat(y, [float(v) for v in LOG_N_H2], i) * rows[i] for i in range(len(rows))))

@@ -271,6 +271,20 @@ class Model:
         """id -> bibliography"""
         return {i: p.bibliography for i, p in self._processes.items()}
 
+    def _effective(self):
+        """The processes in declaration order, with the radiation clumping and the rules applied"""
+        if self._assembled is not None:
+            return self._assembled[0]
+        radiation = {s.name for s in self.species if s.kind == "radiation"}
+        effective = []
+        for i, p in self._processes.items():
+            p = p.with_radiation(radiation) if radiation else p
+            for rule in self.rules:
+                if rule.applies_to(i):
+                    p = rule.apply(p)
+            effective.append(p)
+        return effective
+
     def _assemble(self):
         if self._assembled is not None:
             return self._assembled
@@ -281,14 +295,7 @@ class Model:
             unknown = (rule.only or frozenset()) - set(self._processes)
             if unknown:
                 raise ValueError(f"rule '{rule.name}' applies to processes not in the model: {sorted(unknown)}")
-        radiation = {s.name for s in self.species if s.kind == "radiation"}
-        effective = []
-        for i, p in self._processes.items():
-            p = p.with_radiation(radiation) if radiation else p
-            for rule in self.rules:
-                if rule.applies_to(i):
-                    p = rule.apply(p)
-            effective.append(p)
+        effective = self._effective()
         network = sum(effective).network if effective else Process().network
         if self.species:
             undeclared = set(network) - {"heat"} - {s.name for s in self.species}

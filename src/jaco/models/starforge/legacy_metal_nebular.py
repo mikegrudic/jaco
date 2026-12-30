@@ -40,11 +40,12 @@ from jaco.processes.ionization import collisional_ionization_rates
 from jaco.processes.recombination import Recombination, gasphase_recombination_rates, mean_kinetic_energy
 from jaco.symbols import table_interp_2d, n_, x_
 from jaco.data import SolarAbundances
-from jaco.math import logistic
+from jaco.fit_ranges import accept_extrapolation, regime_switch
 from .symbols import T, n_Htot, X_H, MASS_NUMBER, gizmo_abundance_ratio, dx
 from .metal_line_cooling import METAL_SPECIES, ELEMENT_CARRIERS, low_T_taper, cmb_corrected
 from .gizmo_lowtemp import carbon_cooling, H2_cooling
 from .h2_chemistry.gizmo_network import GizmoH2Network, SIGMA_H2_OVER_HI
+from .radiation import EUV
 
 gamma_12_UVB, gamma_mult_UVB = sp.Symbol("gamma_12_UVB"), sp.Symbol("gamma_mult_UVB")
 LOCAL_SHARE_PARAMETERS = [
@@ -89,7 +90,9 @@ def refractory_gas_share():
     """COOL_TABLE_REFRACTORY_GASFRAC: the gas-phase share of Mg, Si, Ca and Fe, f_refractory below 1e5 K (grains hold
     the rest) and 1 above. GIZMO's step is blended over ~0.01 dex, as metal_electrons._switch does, so that the net
     heating stays continuous: at the step it can change sign without a root, which no solver tier accepts"""
-    return f_refractory + (1 - f_refractory) * logistic(sp.log(T / 1e5) / (0.01 * np.log(10)))
+    return f_refractory + (1 - f_refractory) * regime_switch(
+        sp.log(T / 1e5) / (0.01 * np.log(10)), input="T", at=1e5, width="0.01 dex",
+        source="GIZMO's COOL_TABLE_REFRACTORY_GASFRAC", reason="grains hold the refractory metals below 1e5 K")
 
 
 def table_rate_per_ne_nH():
@@ -199,6 +202,10 @@ def with_h2_photoionization(processes, band_rate):
     return [network if p.name == network.name else p for p in processes]
 
 
+EMPTY_BAND = ("not a fit: GIZMO's ionization share and case-B weight, rate / (rate + other + MIN_REAL_NUMBER), "
+              "are steep in the band where it and every other ionization channel are ~0; kept for parity with GIZMO")
+
+
 def with_metal_nebular_handover(processes, band_rate):
     """processes with the metal-line term replaced by the handover pair driven by band_rate, the neutral-gas coolants
     masked at unresolved fronts and H recombination on the case-B interpolation"""
@@ -207,6 +214,8 @@ def with_metal_nebular_handover(processes, band_rate):
                "GIZMO C+, [CI] and CO cooling": [carbon_cooling(electrons)],
                "GIZMO H2 + HD cooling": [H2_cooling(electrons)],
                "Gas-phase recombination of H+": [case_b_recombination(band_rate)]}
+    for name in replace:  # jaco.check flags them at an empty band
+        accept_extrapolation(name, f"x_{EUV}", reason=EMPTY_BAND)
     out = []
     for p in processes:
         out += replace.get(p.name, [p])

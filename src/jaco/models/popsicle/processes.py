@@ -3,6 +3,7 @@ thermal terms as their collapse test runs them (see __init__ for the inventory).
 
 import numpy as np
 import sympy as sp
+from jaco.fit_ranges import fit_input
 from jaco.processes import Reaction, ThermalTerm, Transfer
 from jaco.symbols import n_, x_, table_interp_2d
 from ..starforge.symbols import T, log_T, n_Htot, Z_dust, f_dust, NH, z
@@ -71,7 +72,9 @@ def cosmic_rays():
 
 def photoelectric_heating():
     """Weingartner & Draine 2001 Eq. 44 (R_V = 3.1, b_C = 4e-5, ISRF), psi + 50 as Kim et al. 2023"""
-    psi = G_0_habing * sp.sqrt(T) / sp.Max(n_("e-"), 1e-40) + 50.0
+    psi = fit_input(G_0_habing * sp.sqrt(T) / sp.Max(n_("e-"), 1e-40), 50.0, form="offset", label="psi",
+                    source="Weingartner & Draine 2001 eq. 44; offset as Kim et al. 2023",
+                    reason="as Kim+23: keeps psi near the fit's range in shielded gas")
     eps = (5.22 + 2.25 * T**0.147) / (1 + 0.04996 * psi**0.431 * (1 + 0.00430 * psi**0.692))
     return ThermalTerm(1e-26 * G_0_habing * n_Htot * eps * Z_dust, name="Photoelectric heating (WD01)",
                        bibliography=["2001ApJS..134..263W", "2023ApJS..264...10K"])
@@ -210,8 +213,9 @@ _LIPOVKA = [[-42.56788, 0.92433, 0.54962, -0.07676, 0.00275],
 def hd_cooling():
     """Lipovka, Nunez-Lopez & Avila-Reese 2005, with KROME's density argument (atomic H only, clamped to 1e-2..1e10)
     and T clamped at 1e4 K"""
-    lT = sp.log(sp.Min(T, 1e4), 10)
-    ln = sp.log(sp.Min(sp.Max(n_("H"), 1e-2), 1e10), 10)
+    source = "Lipovka et al. 2005, KROME's limits"
+    lT = sp.log(fit_input(T, hi=1e4, source=source, reason="none given"), 10)
+    ln = sp.log(fit_input(n_("H"), 1e-2, 1e10, label="n_H", source=source, reason="none given"), 10)
     logW = sum(_LIPOVKA[i][j] * lT**i * ln**j for i in range(5) for j in range(5))
     return ThermalTerm(-10**logW * n_("HD") * sp.Piecewise((1, T > T_cmb), (0, True)), name="HD line cooling (Lipovka)",
                        bibliography=["2005MNRAS.361..850L"])
@@ -220,7 +224,8 @@ def hd_cooling():
 def continuum_cooling():
     """Omukai 2000's gas continuum (Lenzuni et al. 1996 Planck mean, zero below 1e-12 g cm^-3) with escape
     probability min(1, tau^-2) over the Jeans length"""
-    kappa = sp.Piecewise((10 ** (1.000042 * sp.log(sp.Min(rho, 0.5), 10) + 2.14989), rho > 1e-12), (0, True))
+    rho_fit = fit_input(rho, hi=0.5, source="Lenzuni et al. 1996 via Omukai 2000", reason="none given")
+    kappa = sp.Piecewise((10 ** (1.000042 * sp.log(rho_fit, 10) + 2.14989), rho > 1e-12), (0, True))
     tau = lambda_J * kappa * rho
     return ThermalTerm(-4 * SIGMA_SB * T**4 * kappa * rho / sp.Max(1, tau**2), name="Gas continuum cooling",
                        bibliography=["2000ApJ...534..809O", "1996ApJS..106..273L"])
@@ -238,9 +243,12 @@ def dust_processes():
     # balance has several roots, which KROME's Newton from the previous Td picks between; here the emission is held at
     # its running maximum in Td so the root is unique
     kappa_T4 = np.maximum.accumulate(tab["semenov_kappaP"] * Td_axis**4, axis=1)
+    source = "Semenov et al. 2003 Planck-mean table (KROME)"
     log_kappa = table_interp_2d("semenov_planck_krome", np.log10(kappa_T4 / Td_axis**4), [10**log_rho, Td_axis],
-                                sp.Min(sp.Max(rho, 10 ** log_rho[0]), 10 ** log_rho[-1]),
-                                sp.Min(sp.Max(Td, Td_axis[0]), Td_axis[-1]), log_axes=[True, True])
+                                fit_input(rho, 10 ** log_rho[0], 10 ** log_rho[-1], source=source,
+                                          reason="the table's range", valid=(10 ** log_rho[0], 10 ** log_rho[-1])),
+                                fit_input(Td, Td_axis[0], Td_axis[-1], source=source, reason="the table's range",
+                                          valid=(Td_axis[0], Td_axis[-1])), log_axes=[True, True])
     kappa = 10**log_kappa * Z_dust * f_dust
     tau = rho * kappa * lambda_J
     emissivity = 4 * SIGMA_SB * rho * kappa / sp.sqrt(1 + tau**4)
@@ -266,9 +274,13 @@ def fine_structure_with_escape():
     for coolant, key in (("C+", "Cp"), ("C", "C"), ("O", "O")):
         lT, lN = tab[f"fs_{key}_logT"], tab[f"fs_{key}_logN"]
         lT_axis, lN_axis = np.linspace(lT[0], lT[-1], len(lT)), np.linspace(lN[0], lN[-1], len(lN))
-        column = sp.Min(sp.Max(x[coolant] * n_Htot * lambda_J / 2, 10 ** lN_axis[0]), 10 ** lN_axis[-1])
+        N_lo, N_hi, T_lo, T_hi = 10 ** lN_axis[0], 10 ** lN_axis[-1], 10 ** lT_axis[0], 10 ** lT_axis[-1]
+        source = f"KROME's DESPOTIC escape table fs_{key}"
+        column = fit_input(x[coolant] * n_Htot * lambda_J / 2, N_lo, N_hi, label=f"N({coolant})", source=source,
+                           reason="the table's range", valid=(N_lo, N_hi))
         factor = table_interp_2d(f"fs_escape_{key}", tab[f"fs_{key}_factor"], [10**lT_axis, 10**lN_axis],
-                                 sp.Min(sp.Max(T, 10 ** lT_axis[0]), 10 ** lT_axis[-1]), column, log_axes=[True, True])
+                                 fit_input(T, T_lo, T_hi, source=source, reason="the table's range",
+                                           valid=(T_lo, T_hi)), column, log_axes=[True, True])
         p = FineStructureCooling(coolant, x[coolant])
         out.append(ThermalTerm(p.network["heat"].rhs * factor, name=p.name + " (optical depth)",
                                bibliography=list(p.bibliography) + ["2014MNRAS.437.1662K", KROME]))

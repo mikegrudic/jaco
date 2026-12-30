@@ -4,6 +4,7 @@ NOTE: all quantites are assumed to be in cgs units!
 """
 
 import sympy as sp
+from ...fit_ranges import fit_input
 from ...symbols import x_, n_
 from ...data import SolarAbundances
 from ...declarations import Parameter
@@ -63,7 +64,10 @@ cosmicray_attenuation_fac = sp.Min(1, 2.23e-3 / (PROTONMASS_CGS * NH) * sp.exp(-
 cosmicray_energy_density = sp.sqrt(ISRF) * 1.6e-12 * cosmicray_attenuation_fac
 # 1.6e-17 s^-1 per eV cm^-3 of CRs, plus GIZMO's radioactive-decay floor (K-40 ~ Z; short-lived radionuclides ~ Fe)
 cosmicray_ionization_rate_H = 1e-5 * cosmicray_energy_density + 1e-21 * Z_dust + 1e-19 * x_("Fe") / x_solar("Fe")
-psi_grain = G_0 * sqrt_T / (0.5 * (1.0e-12 + x_("e-")) * n_Htot)  # grain charging parameter
+# grain charging parameter of the photoelectric efficiency
+psi_grain = G_0 * sqrt_T / (0.5 * fit_input(x_("e-"), 1.0e-12, form="offset", label="x_e- in psi",
+                                            source="Bakes & Tielens 1994", reason="keeps psi finite at x_e = 0")
+                            * n_Htot)
 
 
 def clumping_estimator(gradient):
