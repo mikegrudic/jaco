@@ -91,9 +91,13 @@ def test_the_header_comment_lists_the_declarations():
 
 
 def test_every_declaration_is_found_in_a_model():
-    """the models are searched for each declaration's expression: one that no shipped model is found to contain was
-    lost in the search (or is dead code)"""
+    """the models are searched for each declaration's expression: a declaration site that no shipped model is found
+    to use was lost in the search (or is dead code). Compared by site, not expression: other tests call the declaring
+    functions on stand-in arguments, which no model contains."""
+    def site(r):
+        return r.site, r.input, r.applied()
+
     models = [import_module(f"jaco.models.{m}").make_model() for m in MODELS]
-    found = {r for m in models for d in ranges(m, grouped=False) for r in [d.range]}
-    lost = [r for r in REGISTRY if r.module.startswith("jaco.models.") and r not in found]
-    assert not lost, [(r.site, r.input, r.applied()) for r in lost]
+    found = {site(d.range) for m in models for d in ranges(m, grouped=False)}
+    lost = {site(r) for r in REGISTRY if r.module.startswith("jaco.models.") and site(r) not in found}
+    assert not lost, sorted(lost)
