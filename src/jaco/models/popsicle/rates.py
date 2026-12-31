@@ -76,16 +76,22 @@ _K_CID = [(-178.4239, -68.42243, 43.20243, -4.633167, 69.70086, 40870.38, -23705
 
 
 def _ln_k_martin():
-    lg = [c1 + c2 * log_T + c3 * log_T**2 + c4 * log_T**3 + c5 * sp.log(1 + c6 / T, 10) + c7 / T
+    T_M = fit_input(T, hi=4.5e4, source="Martin, Schwarz & Mandy 1996 appendix A", valid=(450.0, 4.5e4),
+                    reason="the master equation's range; past it the cubic in log T falls (1e-15 cm^3 s^-1 at 1e6 K)")
+    lT = sp.log(T_M, 10.0)
+    lg = [c1 + c2 * lT + c3 * lT**2 + c4 * lT**3 + c5 * sp.log(1 + c6 / T_M, 10) + c7 / T_M
           for c1, c2, c3, c4, c5, c6, c7 in _K_CID]
     return _logaddexp(LN10 * lg[0], LN10 * lg[1])
 
 
 def _density_weight():
-    """n/n_cr / (1 + n/n_cr) with Glover & Jappsen 2007's n_cr from the H and H2 critical densities (Lepp & Shull 1983,
-    Shapiro & Kang 1987), the weight of the high-density limit"""
+    """n/n_cr / (1 + n/n_cr) with Glover & Jappsen 2007's n_cr from the H and H2 critical densities (Lepp & Shull 1983
+    lowered 1 dex, Shapiro & Kang 1987), the weight of the high-density limit"""
     logT4 = log_T - 4.0
-    inv_ncr = (x_("H") * sp.exp(-LN10 * (3.0 - 0.416 * logT4 - 0.327 * logT4**2))
+    T_H = fit_input(T, 2e3, 1e5, source="Lepp & Shull 1983 eq. 6", valid=(2e3, 1e5),
+                    reason="the fit's range; past 1e5 K n_cr,H falls without bound (5e-12 cm^-3 at 1e10 K)")
+    logT4_H = sp.log(T_H, 10.0) - 4.0
+    inv_ncr = (x_("H") * sp.exp(-LN10 * (3.0 - 0.416 * logT4_H - 0.327 * logT4_H**2))
                + x_("H_2") * sp.exp(-LN10 * (4.845 - 1.3 * logT4 + 1.62 * logT4**2)))
     r = n_Htot * inv_ncr
     return r / (1 + r)
